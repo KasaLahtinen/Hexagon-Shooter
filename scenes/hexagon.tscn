@@ -1,0 +1,23 @@
+[gd_scene load_steps=2 format=3 uid="uid://dgy667i73lxbs"]
+
+[ext_resource type="PackedScene" uid="uid://sw0v2hly1avu" path="res://scenes/face.tscn" id="1_cwjw0"]
+
+[node name="Hexagon" type="Node"]
+
+[node name="Faces" type="Node2D" parent="."]
+
+[node name="Face1" parent="Faces" instance=ExtResource("1_cwjw0")]
+
+[node name="Face2" parent="Faces" instance=ExtResource("1_cwjw0")]
+
+[node name="Face3" parent="Faces" instance=ExtResource("1_cwjw0")]
+
+[node name="Face4" parent="Faces" instance=ExtResource("1_cwjw0")]
+
+[node name="Face5" parent="Faces" instance=ExtResource("1_cwjw0")]
+
+[node name="Face6" parent="Faces" instance=ExtResource("1_cwjw0")]
+
+[node name="Core" type="Area2D" parent="."]
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="Core"]
