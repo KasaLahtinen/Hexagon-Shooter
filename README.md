@@ -7,10 +7,11 @@ Hexagon Shooter is a fast-paced, skill-based arcade game where players control a
 **2. Core Gameplay Mechanics**
 
 *   **Hexagon Control:** The player controls a central hexagon with six faces. Rotation is controlled via touch input (swiping or tapping).
-*   **Projectile Spawning:** Projectiles spawn randomly from different directions around the hexagon, following defined patterns (see Gameplay Details).
+*   **Projectile Spawning:** Projectiles spawn randomly from different directions around the hexagon, following defined patterns.
 *   **Color Matching:** Aligning a hexagon face with a projectile of the same color destroys the projectile and awards points.
 *   **Damage System:** Incorrectly aligned projectiles damage the corresponding hexagon face, reducing its health layers.
-*   **Game Over:** The game ends when a projectile hits the exposed core of the hexagon (after all health layers of a face are depleted).
+*   **Core Exposure:** When a face's health is depleted, the core behind that face is exposed. The core is a central area within the hexagon that becomes increasingly vulnerable as faces are destroyed.
+*   **Game Over:** The game ends when a projectile hits the exposed core of the hexagon.
 *   **Scoring and Combos:** Consecutive correct hits build up combo bonuses, significantly increasing score multipliers.
 
 **3. Development Milestones**
@@ -66,9 +67,9 @@ Hexagon Shooter is a fast-paced, skill-based arcade game where players control a
 *   **Losing Condition:** A projectile hitting the exposed core results in game over.
 *   **Scoring and Combo Bonuses:** Consecutive correct hits increase a combo multiplier, awarding more points. The multiplier resets upon a missed hit.
 
-**6. Project Structure and Core Nodes**
+**6. Project Structure and Implementation Details**
 
-This section outlines the proposed project structure within Godot and the core nodes that will be used.
+This section details the project's structure within Godot and the implementation details of key game mechanics.
 
 **6.1 Project File Structure (Godot's File System)**
 
@@ -77,13 +78,15 @@ HexagonShooter/
 ├── scenes/
 │   ├── main_scene.tscn        # Main game scene
 │   ├── hexagon.tscn           # Hexagon player scene
+│   ├── face.tscn              # Face scene
 │   ├── projectile.tscn        # Projectile scene
 │   ├── ui.tscn                # User interface scene
 │   ├── menu.tscn              # Menu scenes (main menu, pause menu, etc.)
 │   └── game_over.tscn       # Game over scene
 ├── scripts/
 │   ├── main_scene.gd        # Script for the main game logic
-│   ├── hexagon.gd           # Script for hexagon controls and logic
+│   ├── hexagon.gd           # Script for hexagon controls and core logic
+│   ├── face.gd              # Script for face logic
 │   ├── projectile.gd        # Script for projectile behavior
 │   ├── ui.gd                # Script for UI elements
 │   ├── music_manager.gd     # Script for procedural music
@@ -110,11 +113,23 @@ HexagonShooter/
 
 *   **`hexagon.tscn` (Hexagon Scene):**
 
-    *   `Area2D` (Root - For collision detection)
-        *   `Sprite` (For the hexagon's visual representation)
-        *   `CollisionPolygon2D` (For precise collision detection)
-        *   `Node2D` (Faces - Parent node for the hexagon faces)
-            *   `Sprite` (For each face of the hexagon; could be children of Area2D for face-specific collision)
+    *   `Node2D` (Root - For overall hexagon positioning and logic)
+        *   `Sprite` (For the hexagon's visual representation - optional, can be part of the faces)
+        *   `Node2D` (Faces - Parent node for the hexagon faces - Optional for organization)
+            *   `Face1` (Instance of `face.tscn`)
+            *   `Face2` (Instance of `face.tscn`)
+            *   `Face3` (Instance of `face.tscn`)
+            *   `Face4` (Instance of `face.tscn`)
+            *   `Face5` (Instance of `face.tscn`)
+            *   `Face6` (Instance of `face.tscn`)
+        *   `Area2D` (Core Area - For detecting hits on the exposed core)
+            *   `CollisionPolygon2D` (Shape of the core's collision area. This shape will dynamically change as faces are destroyed.)
+
+*   **`face.tscn` (Face Scene):**
+
+    *   `Area2D` (Root - For collision detection of this specific face)
+        *   `Sprite` (For the face's visual representation and color)
+        *   `CollisionPolygon2D` (For precise collision detection of this face)
 
 *   **`projectile.tscn` (Projectile Scene):**
 
@@ -137,12 +152,22 @@ HexagonShooter/
 
 **6.3 Key Scripts and Their Responsibilities:**
 
-*   **`main_scene.gd`:** Manages game state, spawns projectiles, handles collisions between projectiles and the hexagon, updates the score, manages game over conditions.
-*   **`hexagon.gd`:** Handles hexagon rotation based on touch input, manages hexagon face health, detects collisions with projectiles.
-*   **`projectile.gd`:** Controls projectile movement, handles collision with the hexagon.
-*   **`ui.gd`:** Updates UI elements (score, health).
+*   **`main_scene.gd`:** Manages the overall game state, spawns projectiles, handles game over conditions, manages the score, and interacts with the UI.
+*   **`hexagon.gd`:** Handles hexagon rotation based on touch input, manages the core collision logic (expanding the core area when faces are destroyed), receives notifications from `face.gd` about face destruction, and handles game over when the core is hit.
+*   **`face.gd`:** Manages the health and color of individual faces, detects collisions with projectiles, applies damage, and notifies the parent `hexagon.gd` script when the face is destroyed.
+*   **`projectile.gd`:** Controls projectile movement and handles collision with the hexagon (specifically with the faces and potentially the core).
+*   **`ui.gd`:** Updates UI elements (score, health indicators, game over display).
 *   **`music_manager.gd`:** Triggers music loops/samples based on game events, manages music intensity.
 *   **`highscore_manager.gd`:** Manages local and online high scores.
+
+**6.4 Core Implementation Details**
+
+*   **Core Collision:** The `hexagon.tscn` contains an `Area2D` named "Core Area" with a `CollisionPolygon2D`. This represents the core's collision area. Initially, this polygon covers the central part of the hexagon.
+*   **Face Destruction and Core Expansion:** When a face's health reaches zero (handled in the `face.gd` script), the following happens:
+    1.  The `face.gd` script notifies the parent `hexagon.gd` script about the face's destruction.
+    2.  The `hexagon.gd` script marks the face as destroyed and calls a function to update the core's collision shape.
+    3.  The `update_core_collision_shape()` function in `hexagon.gd` dynamically modifies the `CollisionPolygon2D` of the "Core Area" to include the area previously covered by the destroyed face. This effectively expands the core's collision area. This can be done by transforming the points of the face's collision polygon to the hexagon's local space and adding them to the core's polygon. Duplicate points should be removed to avoid issues.
+*   **Game Over Logic:** The `body_entered` signal of the "Core Area" `Area2D` is connected to a function in `hexagon.gd`. This function checks if the colliding body is a projectile. If it is, the game over logic is executed (e.g., displaying the game over screen, resetting the game).
 
 **7. Open Issues and Future Considerations**
 
