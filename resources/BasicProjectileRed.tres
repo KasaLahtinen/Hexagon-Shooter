@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="ProjectileData" load_steps=2 format=3 uid="uid://b0iveyqgjoyuy"]
+
+[ext_resource type="Script" path="res://resources/ProjectileData.gd" id="1_hdx8h"]
+
+[resource]
+script = ExtResource("1_hdx8h")
+projectile_color = Color(1, 0, 0, 1)
+damage = 1
+speed_multiplier = 1.0
+projectile_type = "basic"

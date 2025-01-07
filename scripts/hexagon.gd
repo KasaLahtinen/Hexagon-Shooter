@@ -26,7 +26,7 @@ func _ready():
 		var next_point = hexagon_points[(i + 1) % NUM_FACES]
 
 		face_instance.set_face_points(current_point, next_point)
-		face_instance.get_node("Polygon2D").color = Color.from_hsv(float(i) / NUM_FACES, 1, 1)
+		face_instance.get_node("Polygon2D").color = Color.WHITE #Color.from_hsv(float(i) / NUM_FACES, 1, 1)
 		face_instance.add_to_group("faces")
 	
 

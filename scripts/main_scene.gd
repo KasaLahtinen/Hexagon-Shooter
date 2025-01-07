@@ -21,7 +21,8 @@ func spawn_projectile():
 	var projectile = projectile_scene.instantiate()
 	projectile_container.add_child(projectile)
 	var projectile_types = [
-		load("res://resources/BasicProjectile.tres")
+		load("res://resources/BasicProjectileWhite.tres"),
+		load("res://resources/BasicProjectileRed.tres")
 #		load("res://path/to/HeavyProjectile.tres"),
 #		load("res://path/to/FastProjectile.tres")
 	]
@@ -51,7 +52,7 @@ func spawn_projectile():
 	# Calculate direction towards closest face
 	var direction = (target_position - spawn_position).normalized()
 	projectile.set_direction(direction)
-	projectile.set_color(Color.from_hsv(randf(), 1, 1))
+	projectile.set_color(projectile.projectile_data.projectile_color)
 	projectile.add_to_group("projectiles")
 
 
