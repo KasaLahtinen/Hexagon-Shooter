@@ -18,7 +18,7 @@ Hexagon Shooter is a fast-paced, skill-based arcade game where players control a
 
 *   **Milestone 1: Core Gameplay Mechanics:**
     *   Implement touch controls for hexagon rotation.
-    *   Implement projectile spawning, movement, and collision detection.
+    *   ~~Implement projectile spawning, movement, and collision detection.~~
     *   Implement a basic scoring system.
 *   **Milestone 2: Visual Elements:**
     *   Implement visual representation of face health (e.g., depleting bars, color changes).
