@@ -1,7 +1,9 @@
-[gd_scene format=3 uid="uid://sw0v2hly1avu"]
+[gd_scene load_steps=2 format=3 uid="uid://sw0v2hly1avu"]
+
+[ext_resource type="Script" path="res://scripts/face.gd" id="1_7jvf5"]
 
 [node name="Face" type="Area2D"]
+script = ExtResource("1_7jvf5")
 
-[node name="Sprite2D" type="Sprite2D" parent="."]
-
-[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="."]
+[node name="Polygon2D" type="Polygon2D" parent="."]
+color = Color(1, 0.160784, 1, 1)
