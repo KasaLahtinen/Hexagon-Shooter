@@ -18,3 +18,7 @@ script = ExtResource("3_xbo77")
 [node name="Projectiles" type="Node2D" parent="."]
 
 [node name="UI" parent="." instance=ExtResource("2_fsqvm")]
+
+[node name="ProjectileTimer" type="Timer" parent="."]
+wait_time = 3.0
+autostart = true

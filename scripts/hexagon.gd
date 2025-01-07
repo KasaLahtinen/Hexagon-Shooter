@@ -1,6 +1,7 @@
 extends Node2D
 
 const NUM_FACES = 6
+@export var radius = 0.0
 
 @onready var face_scene = load("res://scenes/face.tscn")
 
@@ -8,10 +9,10 @@ func _ready():
 	var screen_size = get_viewport().get_visible_rect().size
 	var hexagon_radius = min(screen_size.x, screen_size.y) * 0.1
 	var hexagon_points = generate_hexagon_points(hexagon_radius)
-
+	radius = hexagon_radius
 	for i in range(NUM_FACES):
 		var face_instance = face_scene.instantiate()
-		add_child(face_instance)
+		$Faces.add_child(face_instance)
 
 		var current_point = hexagon_points[i]
 		var next_point = hexagon_points[(i + 1) % NUM_FACES]

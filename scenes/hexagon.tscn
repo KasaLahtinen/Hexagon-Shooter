@@ -2,7 +2,7 @@
 
 [node name="Hexagon" type="Node2D"]
 
-[node name="Faces" type="Node2D" parent="."]
+[node name="Faces" type="Node2D" parent="." groups=["faces"]]
 
 [node name="Core" type="Area2D" parent="."]
 
