@@ -30,18 +30,18 @@ func _ready():
 		face_instance.add_to_group("faces")
 	
 
-func generate_hexagon_points(radius):
+func generate_hexagon_points(size):
 	var points = []
 	for i in range(6):
 		var angle = deg_to_rad(i * 60)
-		var point = Vector2(radius, 0).rotated(angle)
+		var point = Vector2(size, 0).rotated(angle)
 		points.append(point)
 	return points
 	
 
 const ROTATION_ANGLE = 60.0
 
-func _process(delta):
+func _process(_delta):
 	if Input.is_action_just_pressed("rotate_left"):
 		rotate(deg_to_rad(-ROTATION_ANGLE))
 	elif Input.is_action_just_pressed("rotate_right"):
@@ -57,7 +57,7 @@ func _on_core_hit(body):
 			print("Game Over!")
 
 func remove_face(face):
-		faces.remove_child(face) # this is not allowed and will cause undesired behaviour: use call_deferred()
+#		faces.remove_child(face) # this is not allowed and will cause undesired behaviour: use call_deferred()
 		face.queue_free()
 		if faces.get_child_count()==0:
 				print("Core exposed")
