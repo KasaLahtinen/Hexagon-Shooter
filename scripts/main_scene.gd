@@ -4,17 +4,15 @@ extends Node2D
 @onready var projectile_timer = $ProjectileTimer
 @onready var hexagon = $Hexagon
 var score = 0
+var combo = 0
+var combo_multiplier = 1
+
 func _ready():
 	projectile_timer.timeout.connect(_on_projectile_timer_timeout)
 	projectile_timer.start()
 
 func _on_projectile_timer_timeout():
-#	if hexagon.get_node("Faces").get_child_count() > 0: # Check if faces exist
 		spawn_projectile()
-#	else:
-#		print("No faces remaining, waiting for game over or other action")
-#		projectile_timer.stop() # Stop the timer so it doesnt try to spawn projectiles when there are no faces left
-
 
 func spawn_projectile():
 	var projectile_scene = load("res://scenes/projectile.tscn")
@@ -29,10 +27,6 @@ func spawn_projectile():
 	var random_projectile_type = projectile_types[randi() % projectile_types.size()]
 	projectile.projectile_data = random_projectile_type
 	
-	#var projectile_scene = load("res://scenes/projectile.tscn")
-	#var projectile = projectile_scene.instantiate()
-#	projectile_container.add_child(projectile)
-
 	# Calculate spawn position around hexagon
 	
 	var hexagon_radius = hexagon.radius
