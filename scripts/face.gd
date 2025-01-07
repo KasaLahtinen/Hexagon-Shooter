@@ -19,5 +19,6 @@ func get_color():
 func _on_body_entered(body):
 	if body.is_in_group("projectiles"):
 		print("Projectile hit a face!")
-		queue_free()
+#		print(get_parent())
+		get_parent().get_parent().remove_face(self)
 		body.queue_free()

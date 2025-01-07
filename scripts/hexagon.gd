@@ -2,14 +2,22 @@ extends Node2D
 
 const NUM_FACES = 6
 @export var radius = 0.0
-
+@export var health = 3 # Or any starting health value
+@onready var faces = $Faces
 @onready var face_scene = load("res://scenes/face.tscn")
+signal game_over
+
+
 
 func _ready():
 	var screen_size = get_viewport().get_visible_rect().size
 	var hexagon_radius = min(screen_size.x, screen_size.y) * 0.1
 	var hexagon_points = generate_hexagon_points(hexagon_radius)
+	var core_area = $Core # Assuming you named the Area2D for the core "Area2D"
+	core_area.area_entered.connect(_on_core_hit)
+
 	radius = hexagon_radius
+
 	for i in range(NUM_FACES):
 		var face_instance = face_scene.instantiate()
 		$Faces.add_child(face_instance)
@@ -20,6 +28,7 @@ func _ready():
 		face_instance.set_face_points(current_point, next_point)
 		face_instance.get_node("Polygon2D").color = Color.from_hsv(float(i) / NUM_FACES, 1, 1)
 		face_instance.add_to_group("faces")
+	
 
 func generate_hexagon_points(radius):
 	var points = []
@@ -37,3 +46,18 @@ func _process(delta):
 		rotate(deg_to_rad(-ROTATION_ANGLE))
 	elif Input.is_action_just_pressed("rotate_right"):
 		rotate(deg_to_rad(ROTATION_ANGLE))
+
+func _on_core_hit(body):
+	if body.is_in_group("projectiles"):
+		health -= 1
+		body.queue_free()
+		print("Core hit! Health:", health)
+		if health <= 0:
+			emit_signal("game_over")
+			print("Game Over!")
+
+func remove_face(face):
+		faces.remove_child(face) # this is not allowed and will cause undesired behaviour: use call_deferred()
+		face.queue_free()
+		if faces.get_child_count()==0:
+				print("Core exposed")

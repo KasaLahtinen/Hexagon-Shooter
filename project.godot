@@ -15,6 +15,10 @@ run/main_scene="res://scenes/main_scene.tscn"
 config/features=PackedStringArray("4.3", "Mobile")
 config/icon="res://icon.svg"
 
+[global_group]
+
+faces=""
+
 [input]
 
 rotate_left={
