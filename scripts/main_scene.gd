@@ -3,7 +3,7 @@ extends Node2D
 @onready var projectile_container = $Projectiles
 @onready var projectile_timer = $ProjectileTimer
 @onready var hexagon = $Hexagon
-
+var score = 0
 func _ready():
 	projectile_timer.timeout.connect(_on_projectile_timer_timeout)
 	projectile_timer.start()

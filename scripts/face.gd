@@ -43,6 +43,8 @@ func _on_body_entered(body):
 		var projectile_data = body.projectile_data
 		if projectile_data.projectile_color == face_color: # Color match
 			print("Color Match! Projectile destroyed.")
+			get_tree().root.get_node("MainScene").score += 10 # Increment score in main_scene
+			print(get_tree().root.get_node("MainScene").score)
 			body.queue_free()
 		else: # Color mismatch
 			print("Color Mismatch! Face takes damage.")
