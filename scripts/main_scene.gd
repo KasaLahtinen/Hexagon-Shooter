@@ -8,25 +8,11 @@ var combo = 0
 var combo_multiplier = 1
 
 func _ready():
-	setup_vfx_environment()
 	projectile_timer.timeout.connect(_on_projectile_timer_timeout)
 	projectile_timer.start()
 	hexagon.projectile_matched.connect(_on_projectile_matched)
 	hexagon.projectile_mismatched.connect(_on_projectile_mismatched)
 	hexagon.game_over.connect(_on_game_over)
-
-func setup_vfx_environment():
-	var env = Environment.new()
-	env.background_mode = Environment.BG_CANVAS
-	env.glow_enabled = true
-	env.glow_intensity = 1.2
-	env.glow_strength = 1.0
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	env.glow_hdr_threshold = 0.5
-	
-	var world_env = WorldEnvironment.new()
-	world_env.environment = env
-	add_child(world_env)
 
 func _on_projectile_timer_timeout():
 		spawn_projectile()
@@ -84,14 +70,14 @@ func spawn_particles(pos: Vector2, color: Color, is_match: bool):
 	particle_material.emission_sphere_radius = 15.0
 	particle_material.direction = Vector3(0, 0, 0)
 	particle_material.spread = 180.0
-	particle_material.initial_velocity_min = 100.0
-	particle_material.initial_velocity_max = 300.0 if is_match else 450.0
+	particle_material.initial_velocity_min = 50.0
+	particle_material.initial_velocity_max = 120.0 if is_match else 180.0
 	particle_material.gravity = Vector3(0, 0, 0)
-	particle_material.scale_min = 3.0
-	particle_material.scale_max = 8.0
+	particle_material.scale_min = 0.2
+	particle_material.scale_max = 0.6
 	
 	var gradient = Gradient.new()
-	gradient.add_point(0.0, color * 1.5) # Multiply color to trigger HDR glow
+	gradient.add_point(0.0, color) 
 	var fade_color = color
 	fade_color.a = 0.0
 	gradient.add_point(1.0, fade_color)
@@ -101,6 +87,24 @@ func spawn_particles(pos: Vector2, color: Color, is_match: bool):
 	particle_material.color_ramp = grad_texture
 	
 	particles.process_material = particle_material
+	
+	# Create performant fake glow via Additive Blending and a soft radial texture
+	var canvas_mat = CanvasItemMaterial.new()
+	canvas_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	particles.material = canvas_mat
+	
+	var soft_circle = GradientTexture2D.new()
+	soft_circle.width = 32
+	soft_circle.height = 32
+	soft_circle.fill = GradientTexture2D.FILL_RADIAL
+	soft_circle.fill_from = Vector2(0.5, 0.5)
+	soft_circle.fill_to = Vector2(0.9, 0.5)
+	var circle_grad = Gradient.new()
+	circle_grad.add_point(0.0, Color(1, 1, 1, 1))
+	circle_grad.add_point(1.0, Color(1, 1, 1, 0))
+	soft_circle.gradient = circle_grad
+	particles.texture = soft_circle
+	
 	particles.position = pos
 	particles.emitting = true
 	particles.one_shot = true
