@@ -142,6 +142,7 @@ func _on_projectile_matched(face):
 	score += 10 * combo_multiplier
 	print("Score: ", score, " Combo: ", combo, " Multiplier: ", combo_multiplier)
 	ui.update_hud(score, combo, combo_multiplier)
+	SynthEngine.set_combo(combo)
 
 func _on_projectile_mismatched(face):
 	spawn_particles(face.global_position, Color.RED, false)
@@ -150,6 +151,7 @@ func _on_projectile_mismatched(face):
 	combo_multiplier = 1
 	print("Score: ", score, " Combo: ", combo, " Multiplier: ", combo_multiplier)
 	ui.update_hud(score, combo, combo_multiplier)
+	SynthEngine.set_combo(combo)
 
 func _on_game_over():
 	print("Game Over Sequence Initiated!")

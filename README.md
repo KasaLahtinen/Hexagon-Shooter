@@ -25,8 +25,8 @@ Hexagon Shooter is a fast-paced, skill-based arcade game where players control a
     *   ~~Create distinct visual effects for correct/incorrect projectile interactions (e.g., particle effects, flashes).~~
     *   ~~Design the game arena's aesthetics (backgrounds, lighting, etc.).~~
 *   **Milestone 3: Dynamic Music System (In-Godot Implementation):**
-    *   Implement dynamic background music using Godot's built-in audio tools (AudioStreamPlayer, Timers).
-    *   Implement music changes based on gameplay events (combo streaks, game speed, near-death situations).
+    *   ~~Implement dynamic background music using Godot's built-in audio tools (AudioStreamPlayer, Timers).~~
+    *   ~~Implement music changes based on gameplay events (combo streaks, game speed, near-death situations).~~
 *   **Milestone 4: User Interface (UI) Design:**
     *   ~~Create a clear and informative score display.~~
     *   ~~Design visual health indicators for each hexagon face.~~

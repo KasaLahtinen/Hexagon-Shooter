@@ -28,9 +28,9 @@ func _ready():
 func update_hud(score: int, combo: int, multiplier: int):
 	score_label.text = str(score)
 	if combo > 0:
-		combo_label.text = "Combo: " + str(combo) + "x"
+		combo_label.text = "Combo: " + str(combo) + " (x" + str(multiplier) + ")"
 		if multiplier >= 5:
-			combo_label.text += " (MAX)"
+			combo_label.text += " MAX"
 			combo_label.modulate = Color(1.0, 0.84, 0.0) # Gold
 		else:
 			combo_label.modulate = Color.WHITE
