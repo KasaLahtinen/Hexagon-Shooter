@@ -8,11 +8,25 @@ var combo = 0
 var combo_multiplier = 1
 
 func _ready():
+	setup_vfx_environment()
 	projectile_timer.timeout.connect(_on_projectile_timer_timeout)
 	projectile_timer.start()
 	hexagon.projectile_matched.connect(_on_projectile_matched)
 	hexagon.projectile_mismatched.connect(_on_projectile_mismatched)
 	hexagon.game_over.connect(_on_game_over)
+
+func setup_vfx_environment():
+	var env = Environment.new()
+	env.background_mode = Environment.BG_CANVAS
+	env.glow_enabled = true
+	env.glow_intensity = 1.2
+	env.glow_strength = 1.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	env.glow_hdr_threshold = 0.5
+	
+	var world_env = WorldEnvironment.new()
+	world_env.environment = env
+	add_child(world_env)
 
 func _on_projectile_timer_timeout():
 		spawn_projectile()
@@ -62,14 +76,51 @@ func find_closest_face(spawn_position):
 			closest_face_index = i
 	return closest_face_index
 
-func _on_projectile_matched():
+func spawn_particles(pos: Vector2, color: Color, is_match: bool):
+	var particles = GPUParticles2D.new()
+	var particle_material = ParticleProcessMaterial.new()
+	
+	particle_material.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	particle_material.emission_sphere_radius = 15.0
+	particle_material.direction = Vector3(0, 0, 0)
+	particle_material.spread = 180.0
+	particle_material.initial_velocity_min = 100.0
+	particle_material.initial_velocity_max = 300.0 if is_match else 450.0
+	particle_material.gravity = Vector3(0, 0, 0)
+	particle_material.scale_min = 3.0
+	particle_material.scale_max = 8.0
+	
+	var gradient = Gradient.new()
+	gradient.add_point(0.0, color * 1.5) # Multiply color to trigger HDR glow
+	var fade_color = color
+	fade_color.a = 0.0
+	gradient.add_point(1.0, fade_color)
+	
+	var grad_texture = GradientTexture1D.new()
+	grad_texture.gradient = gradient
+	particle_material.color_ramp = grad_texture
+	
+	particles.process_material = particle_material
+	particles.position = pos
+	particles.emitting = true
+	particles.one_shot = true
+	particles.explosiveness = 0.95
+	particles.amount = 40 if is_match else 20
+	particles.lifetime = 0.5
+	
+	add_child(particles)
+	get_tree().create_timer(1.0).timeout.connect(particles.queue_free)
+
+func _on_projectile_matched(face):
+	spawn_particles(face.global_position, face.face_color, true)
 	print("Color Match! Projectile destroyed.")
 	combo += 1
 	combo_multiplier = min(combo, 5)
 	score += 10 * combo_multiplier
 	print("Score: ", score, " Combo: ", combo, " Multiplier: ", combo_multiplier)
 
-func _on_projectile_mismatched():
+func _on_projectile_mismatched(face):
+	spawn_particles(face.global_position, Color.RED, false)
 	print("Color Mismatch! Face takes damage.")
 	combo = 0
 	combo_multiplier = 1

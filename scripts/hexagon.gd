@@ -5,8 +5,8 @@ const NUM_FACES = 6
 @onready var faces = $Faces
 @onready var face_scene = load("res://scenes/face.tscn")
 signal game_over
-signal projectile_matched
-signal projectile_mismatched
+signal projectile_matched(face)
+signal projectile_mismatched(face)
 
 var active_faces = NUM_FACES
 
@@ -103,7 +103,7 @@ func _on_face_destroyed(face):
 	remove_face(face)
 
 func _on_face_projectile_matched(face):
-	emit_signal("projectile_matched")
+	emit_signal("projectile_matched", face)
 
 func _on_face_projectile_mismatched(face, damage):
-	emit_signal("projectile_mismatched")
+	emit_signal("projectile_mismatched", face)
