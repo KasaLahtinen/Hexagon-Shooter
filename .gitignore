@@ -5,3 +5,6 @@
 *.idsig
 export_presets.cfg
 *.uid
+icon.svg.import
+.gitignore
+icon.svg
