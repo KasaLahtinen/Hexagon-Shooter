@@ -37,20 +37,23 @@ func set_face_points_polygon(polygon_points):
 
 func _on_body_entered(body):
 	if body.is_in_group("projectiles"):
-		var projectile_data = body.projectile_data
-
-		if projectile_data.projectile_color == face_color: # Color match
-			flash(Color.WHITE)
+		if face_color == body.projectile_data.projectile_color:
+			if face_health < max_health:
+				face_health += 1
+				update_visuals()
 			emit_signal("projectile_matched", self)
+			flash(Color.WHITE)
 			body.queue_free()
-		else: # Color mismatch
-			emit_signal("projectile_mismatched", self, projectile_data.damage)
-			face_health -= projectile_data.damage # Apply damage
+		else:
+			face_health -= body.projectile_data.damage
+			flash(Color.RED)
+			update_visuals()
+			emit_signal("projectile_mismatched", self, body.projectile_data.damage)
 			body.queue_free()
+			
 			if face_health <= 0:
 				print("Face destroyed")
 				emit_signal("face_destroyed", self)
-			else:
 				flash(Color.RED)
 		
 func get_color():
