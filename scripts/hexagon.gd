@@ -50,12 +50,16 @@ func generate_hexagon_points(size):
 	
 
 const ROTATION_ANGLE = 60.0
+var target_rot: float = 0.0
+var rotation_speed: float = 15.0
 
-func _process(_delta):
+func _process(delta):
 	if Input.is_action_just_pressed("rotate_left"):
-		rotate(deg_to_rad(-ROTATION_ANGLE))
+		target_rot -= deg_to_rad(ROTATION_ANGLE)
 	elif Input.is_action_just_pressed("rotate_right"):
-		rotate(deg_to_rad(ROTATION_ANGLE))
+		target_rot += deg_to_rad(ROTATION_ANGLE)
+		
+	rotation = lerp(rotation, target_rot, rotation_speed * delta)
 
 func _on_core_hit(body):
 	if body.is_in_group("projectiles"):
