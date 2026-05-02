@@ -6,13 +6,32 @@ extends Node2D
 var score = 0
 var combo = 0
 var combo_multiplier = 1
+@onready var ui = $UI
 
 func _ready():
+	get_tree().paused = true # Start paused for Main Menu
+	
+	ui.start_game.connect(_on_game_start)
+	ui.change_theme.connect(_on_change_theme)
+	ui.update_theme_button(Palette.current_scheme)
+	ui.update_hud(score, combo, combo_multiplier)
+	
 	projectile_timer.timeout.connect(_on_projectile_timer_timeout)
 	projectile_timer.start()
 	hexagon.projectile_matched.connect(_on_projectile_matched)
 	hexagon.projectile_mismatched.connect(_on_projectile_mismatched)
 	hexagon.game_over.connect(_on_game_over)
+
+func _on_game_start():
+	get_tree().paused = false
+
+func _on_change_theme():
+	var schemes = Palette.SCHEMES.keys()
+	var current_idx = schemes.find(Palette.current_scheme)
+	var next_idx = (current_idx + 1) % schemes.size()
+	Palette.current_scheme = schemes[next_idx]
+	ui.update_theme_button(Palette.current_scheme)
+	hexagon.update_colors()
 
 func _on_projectile_timer_timeout():
 		spawn_projectile()
@@ -122,6 +141,7 @@ func _on_projectile_matched(face):
 	combo_multiplier = min(combo, 5)
 	score += 10 * combo_multiplier
 	print("Score: ", score, " Combo: ", combo, " Multiplier: ", combo_multiplier)
+	ui.update_hud(score, combo, combo_multiplier)
 
 func _on_projectile_mismatched(face):
 	spawn_particles(face.global_position, Color.RED, false)
@@ -129,8 +149,10 @@ func _on_projectile_mismatched(face):
 	combo = 0
 	combo_multiplier = 1
 	print("Score: ", score, " Combo: ", combo, " Multiplier: ", combo_multiplier)
+	ui.update_hud(score, combo, combo_multiplier)
 
 func _on_game_over():
 	print("Game Over Sequence Initiated!")
 	projectile_timer.stop()
 	get_tree().paused = true
+	ui.show_game_over(score)

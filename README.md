@@ -17,7 +17,7 @@ Hexagon Shooter is a fast-paced, skill-based arcade game where players control a
 **3. Development Milestones**
 
 *   **Milestone 1: Core Gameplay Mechanics:**
-    *   Implement touch controls for hexagon rotation.
+    *   ~~Implement touch controls for hexagon rotation.~~
     *   ~~Implement projectile spawning, movement, and collision detection.~~
     *   ~~Implement a basic scoring system.~~
 *   **Milestone 2: Visual Elements:**
@@ -28,9 +28,9 @@ Hexagon Shooter is a fast-paced, skill-based arcade game where players control a
     *   Implement dynamic background music using Godot's built-in audio tools (AudioStreamPlayer, Timers).
     *   Implement music changes based on gameplay events (combo streaks, game speed, near-death situations).
 *   **Milestone 4: User Interface (UI) Design:**
-    *   Create a clear and informative score display.
-    *   Design visual health indicators for each hexagon face.
-    *   Design and implement main menu, pause menu, and game over screen.
+    *   ~~Create a clear and informative score display.~~
+    *   ~~Design visual health indicators for each hexagon face.~~
+    *   ~~Design and implement main menu, pause menu, and game over screen.~~
 *   **Milestone 5: Difficulty Balancing & Game Progression:**
     *   Implement increasing projectile speed and frequency over time.
     *   Introduce more complex projectile patterns as the player progresses (e.g., curves, homing projectiles).

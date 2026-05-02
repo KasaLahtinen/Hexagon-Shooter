@@ -107,3 +107,14 @@ func _on_face_projectile_matched(face):
 
 func _on_face_projectile_mismatched(face, damage):
 	emit_signal("projectile_mismatched", face)
+
+func update_colors():
+	var layer_colors = Palette.get_colors()
+	var face_index = 0
+	for layer in range(num_layers):
+		var current_color = layer_colors[layer % layer_colors.size()]
+		for i in range(NUM_FACES):
+			var face = faces.get_child(face_index)
+			face.face_color = current_color
+			face.update_visuals()
+			face_index += 1
