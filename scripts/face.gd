@@ -5,11 +5,31 @@ signal projectile_mismatched(face, damage)
 signal face_destroyed(face)
 
 @export var face_color: Color = Color.WHITE
-@export var face_health: int = 3 # Add face health
+@export var max_health: int = 3
+@export var face_health: int = 3
+
+var current_tween: Tween
 
 func _ready():
-	$Polygon2D.color = face_color
+	face_health = max_health
+	update_visuals()
 	area_entered.connect(_on_body_entered)
+
+func get_target_color() -> Color:
+	var health_ratio = float(face_health) / float(max_health)
+	var c = face_color
+	c.a = max(0.3, health_ratio)
+	return c.darkened(0.5 * (1.0 - health_ratio))
+
+func update_visuals():
+	$Polygon2D.color = get_target_color()
+
+func flash(flash_c: Color):
+	if current_tween and current_tween.is_valid():
+		current_tween.kill()
+	current_tween = create_tween()
+	$Polygon2D.color = flash_c
+	current_tween.tween_property($Polygon2D, "color", get_target_color(), 0.2)
 
 func set_face_points_polygon(polygon_points):
 	$Polygon2D.polygon = polygon_points
@@ -20,6 +40,7 @@ func _on_body_entered(body):
 		var projectile_data = body.projectile_data
 
 		if projectile_data.projectile_color == face_color: # Color match
+			flash(Color.WHITE)
 			emit_signal("projectile_matched", self)
 			body.queue_free()
 		else: # Color mismatch
@@ -29,6 +50,8 @@ func _on_body_entered(body):
 			if face_health <= 0:
 				print("Face destroyed")
 				emit_signal("face_destroyed", self)
+			else:
+				flash(Color.RED)
 		
 func get_color():
 	return face_color
