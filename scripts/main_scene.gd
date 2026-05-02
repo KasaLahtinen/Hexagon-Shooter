@@ -45,7 +45,7 @@ func spawn_projectile():
 	
 	var base_data = load("res://resources/BasicProjectileWhite.tres")
 	projectile.projectile_data = base_data.duplicate()
-	projectile.projectile_data.projectile_color = random_color
+	projectile.set_color(random_color)
 	
 	# Calculate spawn position around hexagon
 	

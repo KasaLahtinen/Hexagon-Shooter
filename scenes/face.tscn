@@ -1,11 +1,16 @@
 [gd_scene load_steps=2 format=3 uid="uid://sw0v2hly1avu"]
 
 [ext_resource type="Script" path="res://scripts/face.gd" id="1_7jvf5"]
+[ext_resource type="Shader" path="res://assets/face_shader.gdshader" id="2_shader"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_face"]
+shader = ExtResource("2_shader")
 
 [node name="Face" type="Area2D"]
 script = ExtResource("1_7jvf5")
 
 [node name="Polygon2D" type="Polygon2D" parent="."]
+material = SubResource("ShaderMaterial_face")
 color = Color(1, 0.160784, 1, 1)
 
 [node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="."]
