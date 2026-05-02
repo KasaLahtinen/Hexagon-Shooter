@@ -21,14 +21,12 @@ func spawn_projectile():
 	var projectile_scene = load("res://scenes/projectile.tscn")
 	var projectile = projectile_scene.instantiate()
 	projectile_container.add_child(projectile)
-	var projectile_types = [
-		load("res://resources/BasicProjectileWhite.tres"),
-		load("res://resources/BasicProjectileRed.tres")
-#		load("res://path/to/HeavyProjectile.tres"),
-#		load("res://path/to/FastProjectile.tres")
-	]
-	var random_projectile_type = projectile_types[randi() % projectile_types.size()]
-	projectile.projectile_data = random_projectile_type.duplicate()
+	var available_colors = Palette.get_colors()
+	var random_color = available_colors[randi() % available_colors.size()]
+	
+	var base_data = load("res://resources/BasicProjectileWhite.tres")
+	projectile.projectile_data = base_data.duplicate()
+	projectile.projectile_data.projectile_color = random_color
 	
 	# Calculate spawn position around hexagon
 	

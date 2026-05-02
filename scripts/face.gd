@@ -11,10 +11,7 @@ func _ready():
 	$Polygon2D.color = face_color
 	area_entered.connect(_on_body_entered)
 
-func set_face_points(p1,p2):
-	var thickness = 5
-	var normal = (p2-p1).rotated(deg_to_rad(90)).normalized() * thickness/2
-	var polygon_points = [p1+normal,p2+normal,p2-normal,p1-normal]
+func set_face_points_polygon(polygon_points):
 	$Polygon2D.polygon = polygon_points
 	$CollisionPolygon2D.polygon = polygon_points
 

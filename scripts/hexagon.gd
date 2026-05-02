@@ -18,18 +18,19 @@ var active_faces = NUM_FACES
 func _ready():
 	var screen_size = get_viewport().get_visible_rect().size
 	var base_radius = min(screen_size.x, screen_size.y) * 0.1
-	radius = base_radius + (num_layers - 1) * layer_spacing
+	var current_inner_radius = base_radius
 	
 	active_faces = NUM_FACES * num_layers
-	
-	var layer_colors = [Color.WHITE, Color.RED] # Match available projectile colors
-
+	var layer_colors = Palette.get_colors()
 	var core_area = $Core # Assuming you named the Area2D for the core "Area2D"
 	core_area.area_entered.connect(_on_core_hit)
 
 	for layer in range(num_layers):
-		var current_radius = base_radius + layer * layer_spacing
-		var hexagon_points = generate_hexagon_points(current_radius)
+		var current_thickness = 10.0 + (layer * 8.0) # Outer ones thicker than inner
+		var current_outer_radius = current_inner_radius + current_thickness
+		
+		var inner_points = generate_hexagon_points(current_inner_radius)
+		var outer_points = generate_hexagon_points(current_outer_radius)
 		var current_color = layer_colors[layer % layer_colors.size()]
 		
 		for i in range(NUM_FACES):
@@ -37,17 +38,24 @@ func _ready():
 			face_instance.face_color = current_color
 			$Faces.add_child(face_instance)
 	
-			var current_point = hexagon_points[i]
-			var next_point = hexagon_points[(i + 1) % NUM_FACES]
-			var midpoint = (current_point + next_point) / 2.0
+			var p1 = inner_points[i]
+			var p2 = outer_points[i]
+			var p3 = outer_points[(i + 1) % NUM_FACES]
+			var p4 = inner_points[(i + 1) % NUM_FACES]
+			
+			var midpoint = (p1 + p2 + p3 + p4) / 4.0
 			face_instance.position = midpoint
 	
-			face_instance.set_face_points(current_point - midpoint, next_point - midpoint)
+			face_instance.set_face_points_polygon([p1 - midpoint, p2 - midpoint, p3 - midpoint, p4 - midpoint])
 			face_instance.add_to_group("faces")
 			
 			face_instance.face_destroyed.connect(_on_face_destroyed)
 			face_instance.projectile_matched.connect(_on_face_projectile_matched)
 			face_instance.projectile_mismatched.connect(_on_face_projectile_mismatched)
+			
+		current_inner_radius = current_outer_radius
+		
+	radius = current_inner_radius
 	
 
 func generate_hexagon_points(size):
