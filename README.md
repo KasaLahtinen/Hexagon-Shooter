@@ -80,85 +80,64 @@ HexagonShooter/
 │   ├── hexagon.tscn           # Hexagon player scene
 │   ├── face.tscn              # Face scene
 │   ├── projectile.tscn        # Projectile scene
-│   ├── ui.tscn                # User interface scene
-│   ├── menu.tscn              # Menu scenes (main menu, pause menu, etc.)
-│   └── game_over.tscn       # Game over scene
+│   └── ui.tscn                # User interface CanvasLayer (HUD, Menus)
 ├── scripts/
 │   ├── main_scene.gd        # Script for the main game logic
-│   ├── hexagon.gd           # Script for hexagon controls and core logic
-│   ├── face.gd              # Script for face logic
+│   ├── hexagon.gd           # Script for hexagon controls and procedural generation
+│   ├── face.gd              # Script for face health, healing, and damage
 │   ├── projectile.gd        # Script for projectile behavior
-│   ├── ui.gd                # Script for UI elements
-│   ├── music_manager.gd     # Script for procedural music
-│   └── highscore_manager.gd # Script for high score management
+│   ├── ui.gd                # Script for UI elements and game state
+│   └── global/              # Autoload scripts
+│       ├── palette.gd       # Theme configuration and palette swapping
+│       └── synth_engine.gd  # Procedural audio synthesis (Milestone 3)
+├── resources/               # Godot resources defining projectile types
 ├── assets/
-│   ├── sprites/            # Sprites for hexagon, projectiles, backgrounds
-│   ├── audio/              # Sound effects and music samples
-│   └── fonts/              # Fonts for UI
-└── project.godot           # Godot project file
+│   └── face_shader.gdshader # Procedural glass/noise ShaderMaterial
+└── project.godot            # Godot project file
 ```
 
 **6.2 Core Nodes and Scene Structure**
 
 *   **`main_scene.tscn` (Main Game Scene):**
-
     *   `Node2D` (Root)
-        *   `Camera2D` (For camera control)
-        *   `ParallaxBackground` (For background scrolling/effects)
+        *   `Camera2D`
         *   `Hexagon` (Instance of the hexagon scene)
-        *   `Node2D` (Projectiles - Parent node to manage projectiles)
-        *   `UI` (Instance of the UI scene)
-        *   `MusicManager` (Node to manage procedural music)
-        *   `Timer` (For spawning projectiles)
+        *   `Projectiles` (Node2D parent for dynamic projectile spawning)
+        *   `UI` (CanvasLayer for UI elements, process mode: Always)
+        *   `ProjectileTimer` (For spawning projectiles)
 
 *   **`hexagon.tscn` (Hexagon Scene):**
-
-    *   `Node2D` (Root - For overall hexagon positioning and logic)
-        *   `Sprite` (For the hexagon's visual representation - optional, can be part of the faces)
-        *   `Node2D` (Faces - Parent node for the hexagon faces - Optional for organization)
-            *   `Face1` (Instance of `face.tscn`)
-            *   `Face2` (Instance of `face.tscn`)
-            *   `Face3` (Instance of `face.tscn`)
-            *   `Face4` (Instance of `face.tscn`)
-            *   `Face5` (Instance of `face.tscn`)
-            *   `Face6` (Instance of `face.tscn`)
-        *   `Area2D` (Core Area - For detecting hits on the exposed core)
-            *   `CollisionPolygon2D` (Shape of the core's collision area. This shape will dynamically change as faces are destroyed.)
+    *   `Node2D` (Root)
+        *   `Faces` (Node2D Parent for procedurally generated face concentric layers)
+        *   `Core` (Area2D for detecting hits on the exposed center)
+            *   `CollisionShape2D` (Static CircleShape2D)
 
 *   **`face.tscn` (Face Scene):**
-
-    *   `Area2D` (Root - For collision detection of this specific face)
-        *   `Sprite` (For the face's visual representation and color)
-        *   `CollisionPolygon2D` (For precise collision detection of this face)
+    *   `Area2D` (Root)
+        *   `Polygon2D` (Procedural shape with ShaderMaterial attached)
+        *   `CollisionPolygon2D`
 
 *   **`projectile.tscn` (Projectile Scene):**
-
-    *   `Area2D` (Root - For collision detection)
-        *   `Sprite` (For the projectile's visual representation)
-        *   `CollisionShape2D` (For collision detection)
+    *   `Area2D` (Root)
+        *   `CollisionShape2D`
+        *   `Polygon2D` (Procedural diamond shape with ShaderMaterial)
+        *   `Trail` (GPUParticles2D for light trails)
 
 *   **`ui.tscn` (UI Scene):**
-
     *   `CanvasLayer` (Root)
-        *   `Label` (For score display)
-        *   `TextureProgress` or custom UI elements (For health indicators)
-        *   Other UI elements as needed
-
-*   **`MusicManager` Node:**
-
-    *   `Node` (Root)
-        *   `AudioStreamPlayer` (Multiple instances for different music layers/samples)
-        *   `Timer` (For triggering music events)
+        *   `HUD` (Score and Combo tracking during gameplay)
+        *   `MainMenu` (Play and Theme buttons)
+        *   `GameOverMenu` (Final score and Retry button)
 
 **6.3 Key Scripts and Their Responsibilities:**
 
-*   **`main_scene.gd`:** Manages the overall game state, spawns projectiles, handles game over conditions, manages the score, and interacts with the UI.
-*   **`hexagon.gd`:** Handles hexagon rotation based on touch input, manages the core collision logic (expanding the core area when faces are destroyed), receives notifications from `face.gd` about face destruction, and handles game over when the core is hit.
-*   **`face.gd`:** Manages the health and color of individual faces, detects collisions with projectiles, applies damage, and notifies the parent `hexagon.gd` script when the face is destroyed.
-*   **`projectile.gd`:** Controls projectile movement and handles collision with the hexagon (specifically with the faces and potentially the core).
-*   **`ui.gd`:** Updates UI elements (score, health indicators, game over display).
-*   **`music_manager.gd`:** Triggers music loops/samples based on game events, manages music intensity.
-*   **`highscore_manager.gd`:** Manages local and online high scores.
+*   **`main_scene.gd`:** Coordinates signal routing between UI and Hexagon, instantiates projectiles, and handles combo multipliers.
+*   **`hexagon.gd`:** Procedurally generates layers of `face.tscn` instances in rings. Handles touch input rotation (`InputEventScreenTouch`), global color updating when the palette changes, and detecting hits on the static central `Core` area.
+*   **`face.gd`:** Manages the health of the individual face segment. Triggers damage flashes, additive blend particles, and emits signals for matches, mismatches, or destruction. Also handles the healing loop when a damaged face blocks a matching color.
+*   **`projectile.gd`:** Uses `ProjectileData` resources to move toward the `global_position` of its assigned target. Updates its `Polygon2D` color and `Trail` particle color dynamically.
+*   **`ui.gd`:** Manages state pausing (`get_tree().paused`), updates HUD elements, and controls menu visibility.
+*   **`palette.gd`:** Global static class (`class_name Palette`) holding dictionaries of Color themes (Synthwave, Cyberpunk, Pastel).
+*   **`synth_engine.gd` (Autoload):** Procedural audio system generating soundwaves and music based on the object-pooling pattern.
 
 **6.4 Core Implementation Details**
 

@@ -43,12 +43,14 @@ func _on_body_entered(body):
 				update_visuals()
 			emit_signal("projectile_matched", self)
 			flash(Color.WHITE)
+			SynthEngine.play_match_sfx()
 			body.queue_free()
 		else:
 			face_health -= body.projectile_data.damage
 			flash(Color.RED)
 			update_visuals()
 			emit_signal("projectile_mismatched", self, body.projectile_data.damage)
+			SynthEngine.play_damage_sfx()
 			body.queue_free()
 			
 			if face_health <= 0:
