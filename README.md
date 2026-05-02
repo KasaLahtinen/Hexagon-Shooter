@@ -19,7 +19,7 @@ Hexagon Shooter is a fast-paced, skill-based arcade game where players control a
 *   **Milestone 1: Core Gameplay Mechanics:**
     *   Implement touch controls for hexagon rotation.
     *   ~~Implement projectile spawning, movement, and collision detection.~~
-    *   Implement a basic scoring system.
+    *   ~~Implement a basic scoring system.~~
 *   **Milestone 2: Visual Elements:**
     *   Implement visual representation of face health (e.g., depleting bars, color changes).
     *   Create distinct visual effects for correct/incorrect projectile interactions (e.g., particle effects, flashes).
@@ -56,7 +56,7 @@ Hexagon Shooter is a fast-paced, skill-based arcade game where players control a
 
 **5. Gameplay Details**
 
-*   **Hexagon Face and Layer Mechanics:** Each face has multiple health layers, represented visually. A hit removes a layer; when all layers are gone, the core is exposed.
+*   **Hexagon Face and Layer Mechanics:** Each face has multiple health layers, represented visually. A hit removes a layer; when all layers are gone, the core is exposed. *(Update: The finalized game will use multiple concentric layers of faces around the core, similar to Breakout in a hexagon arrangement. Projectiles must penetrate outer layers to reach inner layers.)*
 *   **Projectile Behavior:**
     *   Projectiles spawn randomly from different directions.
     *   Projectile patterns:
@@ -162,12 +162,13 @@ HexagonShooter/
 
 **6.4 Core Implementation Details**
 
-*   **Core Collision:** The `hexagon.tscn` contains an `Area2D` named "Core Area" with a `CollisionPolygon2D`. This represents the core's collision area. Initially, this polygon covers the central part of the hexagon.
+*   **Core Collision:** The `hexagon.tscn` contains an `Area2D` named "Core Area" with a ~~`CollisionPolygon2D`~~ static `CircleShape2D`. This represents the core's collision area. Initially, this polygon covers the central part of the hexagon.
 *   **Face Destruction and Core Expansion:** When a face's health reaches zero (handled in the `face.gd` script), the following happens:
-    1.  The `face.gd` script notifies the parent `hexagon.gd` script about the face's destruction.
-    2.  The `hexagon.gd` script marks the face as destroyed and calls a function to update the core's collision shape.
-    3.  The `update_core_collision_shape()` function in `hexagon.gd` dynamically modifies the `CollisionPolygon2D` of the "Core Area" to include the area previously covered by the destroyed face. This effectively expands the core's collision area. This can be done by transforming the points of the face's collision polygon to the hexagon's local space and adding them to the core's polygon. Duplicate points should be removed to avoid issues.
-*   **Game Over Logic:** The `body_entered` signal of the "Core Area" `Area2D` is connected to a function in `hexagon.gd`. This function checks if the colliding body is a projectile. If it is, the game over logic is executed (e.g., displaying the game over screen, resetting the game).
+    1.  The `face.gd` script ~~notifies the parent `hexagon.gd` script~~ emits a `face_destroyed` signal to notify the parent `hexagon.gd` script about the face's destruction.
+    2.  The `hexagon.gd` script marks the face as destroyed ~~and calls a function to update the core's collision shape.~~
+    3.  ~~The `update_core_collision_shape()` function in `hexagon.gd` dynamically modifies the `CollisionPolygon2D` of the "Core Area" to include the area previously covered by the destroyed face. This effectively expands the core's collision area. This can be done by transforming the points of the face's collision polygon to the hexagon's local space and adding them to the core's polygon. Duplicate points should be removed to avoid issues.~~
+    *(Update: Dynamic core expansion has been scrapped. The core utilizes a static `CircleShape2D` in the center. This naturally supports the layered "Breakout-style" faces, allowing projectiles to physically travel through gaps in the outer layers to reach inner layers, only triggering Game Over when the true center is struck.)*
+*   **Game Over Logic:** The `body_entered` signal of the "Core Area" `Area2D` is connected to a function in `hexagon.gd`. This function checks if the colliding body is a projectile. If it is, it emits the `game_over` signal (listened to by `main_scene.gd` to pause the tree) and the game over logic is executed (e.g., displaying the game over screen, resetting the game).
 
 **7. Open Issues and Future Considerations**
 
