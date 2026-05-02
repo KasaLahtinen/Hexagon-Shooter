@@ -12,6 +12,7 @@ func _ready():
 	projectile_timer.start()
 	hexagon.projectile_matched.connect(_on_projectile_matched)
 	hexagon.projectile_mismatched.connect(_on_projectile_mismatched)
+	hexagon.game_over.connect(_on_game_over)
 
 func _on_projectile_timer_timeout():
 		spawn_projectile()
@@ -75,3 +76,8 @@ func _on_projectile_mismatched():
 	combo = 0
 	combo_multiplier = 1
 	print("Score: ", score, " Combo: ", combo, " Multiplier: ", combo_multiplier)
+
+func _on_game_over():
+	print("Game Over Sequence Initiated!")
+	projectile_timer.stop()
+	get_tree().paused = true

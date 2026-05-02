@@ -2,7 +2,6 @@ extends Node2D
 
 const NUM_FACES = 6
 @export var radius = 0.0
-@export var health = 3 # Or any starting health value
 @onready var faces = $Faces
 @onready var face_scene = load("res://scenes/face.tscn")
 signal game_over
@@ -63,12 +62,9 @@ func _process(delta):
 
 func _on_core_hit(body):
 	if body.is_in_group("projectiles"):
-		health -= 1
 		body.queue_free()
-		print("Core hit! Health:", health)
-		if health <= 0:
-			emit_signal("game_over")
-			print("Game Over!")
+		print("Core hit! Instant Game Over!")
+		emit_signal("game_over")
 
 func remove_face(face):
 		face.queue_free()
