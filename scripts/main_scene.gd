@@ -25,7 +25,7 @@ func spawn_projectile():
 #		load("res://path/to/FastProjectile.tres")
 	]
 	var random_projectile_type = projectile_types[randi() % projectile_types.size()]
-	projectile.projectile_data = random_projectile_type
+	projectile.projectile_data = random_projectile_type.duplicate()
 	
 	# Calculate spawn position around hexagon
 	
@@ -39,9 +39,9 @@ func spawn_projectile():
 	# Find closest face
 		var closest_face_index = find_closest_face(spawn_position)
 		var target_face = hexagon.get_node("Faces").get_child(closest_face_index)
-		target_position = target_face.position + target_face.get_node("Polygon2D").polygon[0] + (target_face.get_node("Polygon2D").polygon[1]-target_face.get_node("Polygon2D").polygon[0])/2 #Target the middle of the face
+		target_position = target_face.global_position # Target the center of the face
 	else:
-		target_position = hexagon.position
+		target_position = hexagon.global_position
 
 	# Calculate direction towards closest face
 	var direction = (target_position - spawn_position).normalized()
@@ -55,7 +55,7 @@ func find_closest_face(spawn_position):
 	var min_distance = INF
 	for i in range(hexagon.get_node("Faces").get_child_count()):
 		var face = hexagon.get_node("Faces").get_child(i)
-		var distance = spawn_position.distance_to(face.position)
+		var distance = spawn_position.distance_to(face.global_position)
 		if distance < min_distance:
 			min_distance = distance
 			closest_face_index = i

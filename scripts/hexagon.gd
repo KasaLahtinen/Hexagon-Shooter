@@ -7,6 +7,8 @@ const NUM_FACES = 6
 @onready var face_scene = load("res://scenes/face.tscn")
 signal game_over
 
+var active_faces = NUM_FACES
+
 
 
 func _ready():
@@ -24,8 +26,10 @@ func _ready():
 
 		var current_point = hexagon_points[i]
 		var next_point = hexagon_points[(i + 1) % NUM_FACES]
+		var midpoint = (current_point + next_point) / 2.0
+		face_instance.position = midpoint
 
-		face_instance.set_face_points(current_point, next_point)
+		face_instance.set_face_points(current_point - midpoint, next_point - midpoint)
 		face_instance.get_node("Polygon2D").color = Color.WHITE #Color.from_hsv(float(i) / NUM_FACES, 1, 1)
 		face_instance.add_to_group("faces")
 	
@@ -57,7 +61,7 @@ func _on_core_hit(body):
 			print("Game Over!")
 
 func remove_face(face):
-#		faces.remove_child(face) # this is not allowed and will cause undesired behaviour: use call_deferred()
 		face.queue_free()
-		if faces.get_child_count()==0:
+		active_faces -= 1
+		if active_faces <= 0:
 				print("Core exposed")
