@@ -1,5 +1,9 @@
 extends Area2D
 
+signal projectile_matched(face)
+signal projectile_mismatched(face, damage)
+signal face_destroyed(face)
+
 @export var face_color: Color = Color.WHITE
 @export var face_health: int = 3 # Add face health
 
@@ -17,25 +21,17 @@ func set_face_points(p1,p2):
 func _on_body_entered(body):
 	if body.is_in_group("projectiles"):
 		var projectile_data = body.projectile_data
-		var main_scene = get_tree().root.get_node("MainScene") # Get a reference to main_scene
 
 		if projectile_data.projectile_color == face_color: # Color match
-			print("Color Match! Projectile destroyed.")
-			main_scene.combo += 1 # Increment combo
-			main_scene.combo_multiplier = min(main_scene.combo, 5) # Cap multiplier at 5 (adjust as needed)
-			main_scene.score += 10 * main_scene.combo_multiplier # Increment score with multiplier
-			print("Score: ", main_scene.score, " Combo: ", main_scene.combo, " Multiplier: ", main_scene.combo_multiplier)
+			emit_signal("projectile_matched", self)
 			body.queue_free()
 		else: # Color mismatch
-			print("Color Mismatch! Face takes damage.")
+			emit_signal("projectile_mismatched", self, projectile_data.damage)
 			face_health -= projectile_data.damage # Apply damage
 			body.queue_free()
-			main_scene.combo = 0 # Reset combo
-			main_scene.combo_multiplier = 1 # Reset multiplier
-			print("Score: ", main_scene.score, " Combo: ", main_scene.combo, " Multiplier: ", main_scene.combo_multiplier)
 			if face_health <= 0:
 				print("Face destroyed")
-				get_parent().get_parent().remove_face(self)
+				emit_signal("face_destroyed", self)
 		
 func get_color():
 	return face_color

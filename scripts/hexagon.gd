@@ -6,6 +6,8 @@ const NUM_FACES = 6
 @onready var faces = $Faces
 @onready var face_scene = load("res://scenes/face.tscn")
 signal game_over
+signal projectile_matched
+signal projectile_mismatched
 
 var active_faces = NUM_FACES
 
@@ -32,6 +34,10 @@ func _ready():
 		face_instance.set_face_points(current_point - midpoint, next_point - midpoint)
 		face_instance.get_node("Polygon2D").color = Color.WHITE #Color.from_hsv(float(i) / NUM_FACES, 1, 1)
 		face_instance.add_to_group("faces")
+		
+		face_instance.face_destroyed.connect(_on_face_destroyed)
+		face_instance.projectile_matched.connect(_on_face_projectile_matched)
+		face_instance.projectile_mismatched.connect(_on_face_projectile_mismatched)
 	
 
 func generate_hexagon_points(size):
@@ -65,3 +71,12 @@ func remove_face(face):
 		active_faces -= 1
 		if active_faces <= 0:
 				print("Core exposed")
+
+func _on_face_destroyed(face):
+	remove_face(face)
+
+func _on_face_projectile_matched(face):
+	emit_signal("projectile_matched")
+
+func _on_face_projectile_mismatched(face, damage):
+	emit_signal("projectile_mismatched")

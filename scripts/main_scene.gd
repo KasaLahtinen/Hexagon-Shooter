@@ -10,6 +10,8 @@ var combo_multiplier = 1
 func _ready():
 	projectile_timer.timeout.connect(_on_projectile_timer_timeout)
 	projectile_timer.start()
+	hexagon.projectile_matched.connect(_on_projectile_matched)
+	hexagon.projectile_mismatched.connect(_on_projectile_mismatched)
 
 func _on_projectile_timer_timeout():
 		spawn_projectile()
@@ -60,3 +62,16 @@ func find_closest_face(spawn_position):
 			min_distance = distance
 			closest_face_index = i
 	return closest_face_index
+
+func _on_projectile_matched():
+	print("Color Match! Projectile destroyed.")
+	combo += 1
+	combo_multiplier = min(combo, 5)
+	score += 10 * combo_multiplier
+	print("Score: ", score, " Combo: ", combo, " Multiplier: ", combo_multiplier)
+
+func _on_projectile_mismatched():
+	print("Color Mismatch! Face takes damage.")
+	combo = 0
+	combo_multiplier = 1
+	print("Score: ", score, " Combo: ", combo, " Multiplier: ", combo_multiplier)
