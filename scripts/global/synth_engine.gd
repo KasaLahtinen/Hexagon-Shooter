@@ -90,29 +90,32 @@ func _fill_buffer():
 		sample = clamp(sample, -1.0, 1.0)
 		playback.push_frame(Vector2(sample, sample))
 
-func play_match_sfx():
+func _trigger_voice(v_type: int, v_freq: float, v_slide: float, v_amp: float, v_decay: float):
 	for v in voices:
 		if not v.active:
 			v.active = true
-			v.type = 0 # Square wave for "pew"
-			v.freq = 880.0
-			v.freq_slide = 0.1 # drops freq per sample
-			v.amp = 0.2
-			v.amp_decay = 0.00003 # approx 0.15s decay
+			v.type = v_type
+			v.freq = v_freq
+			v.freq_slide = v_slide
+			v.amp = v_amp
+			v.amp_decay = v_decay
 			v.phase = 0.0
 			return
 
+func play_match_sfx():
+	# A minor pentatonic scale frequencies
+	var pentatonic = [440.0, 523.25, 587.33, 659.25, 783.99, 880.0, 1046.50]
+	var idx = combo_level % pentatonic.size()
+	var base_freq = pentatonic[idx]
+	
+	# Play a pleasant harmony (Sine wave for a glassy bell sound)
+	_trigger_voice(2, base_freq, 0.0, 0.2, 0.00003)
+	_trigger_voice(2, base_freq * 1.5, 0.0, 0.1, 0.00004) # Perfect fifth
+
 func play_damage_sfx():
-	for v in voices:
-		if not v.active:
-			v.active = true
-			v.type = 1 # White Noise for "crunch"
-			v.freq = 0.0
-			v.freq_slide = 0.0
-			v.amp = 0.4
-			v.amp_decay = 0.00003 # approx 0.3s decay
-			v.phase = 0.0
-			return
+	# A sharp, percussive retro "zap" that doesn't muddy the mix
+	_trigger_voice(1, 0.0, 0.0, 0.25, 0.0001) # Short, punchy noise burst
+	_trigger_voice(0, 220.0, 0.1, 0.25, 0.0001) # Rapidly descending square wave (A3 down)
 
 func _play_step(step: int):
 	# Kick on every beat
@@ -138,37 +141,10 @@ func _play_step(step: int):
 			_play_bass(bass_notes[note_idx])
 
 func _play_kick():
-	for v in voices:
-		if not v.active:
-			v.active = true
-			v.type = 2 # Sine wave
-			v.freq = 150.0
-			v.freq_slide = 0.02 # drops frequency quickly for punch
-			v.amp = 0.5
-			v.amp_decay = 0.00008
-			v.phase = 0.0
-			return
+	_trigger_voice(2, 150.0, 0.02, 0.5, 0.00008) # Quick sine drop
 
 func _play_hat():
-	for v in voices:
-		if not v.active:
-			v.active = true
-			v.type = 1 # Noise
-			v.freq = 0.0
-			v.freq_slide = 0.0
-			v.amp = 0.15
-			v.amp_decay = 0.0002 # highly percussive
-			v.phase = 0.0
-			return
+	_trigger_voice(1, 0.0, 0.0, 0.15, 0.0002) # Short percussive noise
 
 func _play_bass(freq: float):
-	for v in voices:
-		if not v.active:
-			v.active = true
-			v.type = 0 # Square
-			v.freq = freq
-			v.freq_slide = 0.0
-			v.amp = 0.08 # quiet sub bass
-			v.amp_decay = 0.00002
-			v.phase = 0.0
-			return
+	_trigger_voice(0, freq, 0.0, 0.08, 0.00002) # Smooth square sub
