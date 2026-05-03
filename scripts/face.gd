@@ -3,6 +3,7 @@ extends Area2D
 signal projectile_matched(face)
 signal projectile_mismatched(face, damage)
 signal face_destroyed(face)
+signal powerup_collected(powerup_type)
 
 @export var face_color: Color = Color.WHITE
 @export var max_health: int = 3
@@ -37,6 +38,13 @@ func set_face_points_polygon(polygon_points):
 
 func _on_body_entered(body):
 	if body.is_in_group("projectiles"):
+		if body.projectile_data.is_powerup:
+			emit_signal("powerup_collected", body.projectile_data.powerup_type)
+			flash(Color.YELLOW)
+			SynthEngine.play_match_sfx() # We can make a specific powerup sound later
+			body.queue_free()
+			return
+			
 		if face_color == body.projectile_data.projectile_color:
 			if face_health < max_health:
 				face_health += 1

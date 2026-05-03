@@ -7,6 +7,7 @@ const NUM_FACES = 6
 signal game_over
 signal projectile_matched(face)
 signal projectile_mismatched(face)
+signal powerup_collected(powerup_type)
 
 var active_faces = NUM_FACES
 
@@ -24,6 +25,11 @@ func _ready():
 	var layer_colors = Palette.get_colors()
 	var core_area = $Core # Assuming you named the Area2D for the core "Area2D"
 	core_area.area_entered.connect(_on_core_hit)
+	
+	var core_visual = Polygon2D.new()
+	core_visual.polygon = generate_hexagon_points(base_radius * 0.8)
+	core_visual.color = Color(1.5, 1.5, 1.5, 1.0) # White, slightly overdriven for glow
+	$Core.add_child(core_visual)
 
 	for layer in range(num_layers):
 		var current_thickness = 10.0 + (layer * 8.0) # Outer ones thicker than inner
@@ -52,6 +58,7 @@ func _ready():
 			face_instance.face_destroyed.connect(_on_face_destroyed)
 			face_instance.projectile_matched.connect(_on_face_projectile_matched)
 			face_instance.projectile_mismatched.connect(_on_face_projectile_mismatched)
+			face_instance.powerup_collected.connect(_on_face_powerup_collected)
 			
 		current_inner_radius = current_outer_radius
 		
@@ -107,6 +114,9 @@ func _on_face_projectile_matched(face):
 
 func _on_face_projectile_mismatched(face, damage):
 	emit_signal("projectile_mismatched", face)
+
+func _on_face_powerup_collected(powerup_type):
+	emit_signal("powerup_collected", powerup_type)
 
 func update_colors():
 	var layer_colors = Palette.get_colors()

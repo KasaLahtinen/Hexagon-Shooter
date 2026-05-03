@@ -41,7 +41,7 @@ Hexagon Shooter is a fast-paced, skill-based arcade game where players control a
 *   **Milestone 7: Polish and Final Touches:**
     *   Add polished visual effects, animations, and camera transitions.
     *   Implement sound effects for projectiles, damage, scoring, and UI interactions.
-    *   Consider implementing power-ups (e.g., temporary shield, slow motion, color change).
+    *   ~~Consider implementing power-ups (e.g., temporary shield, slow motion, color change).~~
 *   **Milestone 8: Playtesting & Quality Assurance:**
     *   Conduct thorough testing for bugs and performance issues.
     *   Adjust difficulty based on player feedback.

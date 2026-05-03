@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/projectile.gd" id="1_reiuk"]
 
-[ext_resource type="Shader" path="res://assets/face_shader.gdshader" id="2_shader"]
+[ext_resource type="Shader" path="res://assets/projectile_shader.gdshader" id="2_shader"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_3wjwt"]
 radius = 20.0

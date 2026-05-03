@@ -22,6 +22,7 @@ func _ready():
 	projectile_timer.start()
 	hexagon.projectile_matched.connect(_on_projectile_matched)
 	hexagon.projectile_mismatched.connect(_on_projectile_mismatched)
+	hexagon.powerup_collected.connect(_on_powerup_collected)
 	hexagon.game_over.connect(_on_game_over)
 
 func _on_game_start():
@@ -47,7 +48,15 @@ func spawn_projectile():
 	
 	var base_data = load("res://resources/BasicProjectileWhite.tres")
 	projectile.projectile_data = base_data.duplicate()
-	projectile.set_color(random_color)
+	
+	# 5% chance to spawn a powerup instead of a regular projectile
+	if randf() < 0.05:
+		projectile.projectile_data.is_powerup = true
+		var powerups = ["shield", "slow_motion", "color_change"]
+		projectile.projectile_data.powerup_type = powerups[randi() % powerups.size()]
+		projectile.set_color(Color.GOLD) # Gold signifies a powerup
+	else:
+		projectile.set_color(random_color)
 	
 	# Difficulty Scaling based on score
 	# Drastically lowered the divisor so the difficulty ramps up much more slowly
@@ -79,11 +88,13 @@ func spawn_projectile():
 			if not projectile.target_face:
 				projectile.target_face = hexagon
 	
-	# Calculate spawn position around hexagon
+	# Calculate spawn position on a perfect circle inside the screen bounds
+	# This ensures the player has exactly the same reaction time from all directions regardless of device aspect ratio.
+	var screen_size = get_viewport_rect().size
+	var spawn_radius = (min(screen_size.x, screen_size.y) / 2.0) - 20.0
 	
-	var hexagon_radius = hexagon.radius
 	var random_angle = randf() * 360
-	var spawn_position = hexagon.position + Vector2(hexagon_radius*5, 0).rotated(deg_to_rad(random_angle))#Spawn a bit outside the hexagon
+	var spawn_position = hexagon.position + Vector2(spawn_radius, 0).rotated(deg_to_rad(random_angle))
 
 	projectile.position = spawn_position
 	var target_position
@@ -184,6 +195,30 @@ func _on_projectile_mismatched(face):
 	print("Score: ", score, " Combo: ", combo, " Multiplier: ", combo_multiplier)
 	ui.update_hud(score, combo, combo_multiplier)
 	SynthEngine.set_combo(combo)
+
+func _on_powerup_collected(powerup_type):
+	if powerup_type == "slow_motion":
+		Engine.time_scale = 0.5
+		# Ignore time scale for the reset timer so it lasts 5 real-life seconds
+		get_tree().create_timer(5.0, true, false, true).timeout.connect(func(): Engine.time_scale = 1.0)
+	elif powerup_type == "color_change":
+		# Change all incoming projectiles to match a specific face color
+		var faces = hexagon.get_node("Faces").get_children()
+		if faces.size() > 0:
+			var random_face_color = faces[randi() % faces.size()].face_color
+			var active_projectiles = get_tree().get_nodes_in_group("projectiles")
+			for p in active_projectiles:
+				# Don't change other powerups
+				if not p.projectile_data.is_powerup:
+					p.set_color(random_face_color)
+	elif powerup_type == "shield":
+		# Fully heal all faces
+		var faces = hexagon.get_node("Faces").get_children()
+		for face in faces:
+			if is_instance_valid(face):
+				face.face_health = face.max_health
+				face.update_visuals()
+				face.flash(Color.CYAN)
 
 func _on_game_over():
 	print("Game Over Sequence Initiated!")

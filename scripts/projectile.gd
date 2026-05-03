@@ -27,6 +27,20 @@ func set_direction(new_direction):
 func _ready():
 	if projectile_data:
 		set_color(projectile_data.projectile_color)
+		_apply_shape()
+
+func _apply_shape():
+	if not has_node("Polygon2D"): return
+	var poly = $Polygon2D
+	
+	if projectile_data.is_powerup:
+		poly.polygon = PackedVector2Array([Vector2(0, -30), Vector2(30, 0), Vector2(0, 30), Vector2(-30, 0)])
+	elif projectile_data.movement_pattern == "curve":
+		poly.polygon = PackedVector2Array([Vector2(-15, -15), Vector2(0, -25), Vector2(15, -15), Vector2(25, 0), Vector2(15, 15), Vector2(0, 25), Vector2(-15, 15), Vector2(-5, 0)])
+	elif projectile_data.movement_pattern == "homing":
+		poly.polygon = PackedVector2Array([Vector2(0, -25), Vector2(5, -5), Vector2(25, -5), Vector2(10, 5), Vector2(15, 25), Vector2(0, 10), Vector2(-15, 25), Vector2(-10, 5), Vector2(-25, -5), Vector2(-5, -5)])
+	else:
+		poly.polygon = PackedVector2Array([Vector2(0, -20), Vector2(20, 0), Vector2(0, 20), Vector2(-20, 0)])
 
 func set_color(color):
 	projectile_data.projectile_color = color
