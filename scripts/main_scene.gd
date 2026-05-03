@@ -17,6 +17,8 @@ func _ready():
 	ui.update_hud(score, combo, combo_multiplier)
 	
 	projectile_timer.timeout.connect(_on_projectile_timer_timeout)
+	# Start at 2.0 seconds, will decrease as score increases
+	projectile_timer.wait_time = 2.0 
 	projectile_timer.start()
 	hexagon.projectile_matched.connect(_on_projectile_matched)
 	hexagon.projectile_mismatched.connect(_on_projectile_mismatched)
@@ -46,6 +48,34 @@ func spawn_projectile():
 	var base_data = load("res://resources/BasicProjectileWhite.tres")
 	projectile.projectile_data = base_data.duplicate()
 	projectile.set_color(random_color)
+	
+	# Difficulty Scaling based on score
+	var difficulty_level = score / 100.0
+	
+	# Increase spawn rate (minimum 0.6 seconds)
+	projectile_timer.wait_time = max(0.6, 2.0 - (difficulty_level * 0.15))
+	
+	# Increase global speed multiplier
+	projectile.projectile_data.speed_multiplier = 1.0 + min(difficulty_level * 0.15, 1.5)
+	
+	# Introduce complex patterns randomly after score 100
+	if difficulty_level > 1.0 and randf() < 0.3:
+		if randf() < 0.5:
+			projectile.projectile_data.movement_pattern = "curve"
+			# Randomly curve left or right
+			projectile.projectile_data.curve_strength = randf_range(1.0, 2.5) * (1 if randi() % 2 == 0 else -1)
+		else:
+			projectile.projectile_data.movement_pattern = "homing"
+			projectile.projectile_data.homing_strength = randf_range(1.5, 3.5)
+			# Attempt to home directly into the face that matches its color!
+			var faces = hexagon.get_node("Faces").get_children()
+			for face in faces:
+				if face.face_color == random_color:
+					projectile.target_face = face
+					break
+			# If no matching face exists, home to the center
+			if not projectile.target_face:
+				projectile.target_face = hexagon
 	
 	# Calculate spawn position around hexagon
 	

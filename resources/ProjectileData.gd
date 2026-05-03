@@ -5,4 +5,6 @@ class_name ProjectileData
 @export var damage: int = 1
 @export var speed_multiplier: float = 1.0
 @export var projectile_type: String = "basic" # Add a type identifier
-# Add other properties as needed (e.g., bounce_count, explosion_radius)
+@export var movement_pattern: String = "straight" # "straight", "curve", "homing"
+@export var curve_strength: float = 0.0 # radians per second to curve
+@export var homing_strength: float = 0.0 # how fast it steers towards target

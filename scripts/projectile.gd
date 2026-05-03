@@ -3,9 +3,17 @@ extends Area2D
 @export var projectile_data: ProjectileData
 
 var direction = Vector2.ZERO
+var target_face: Node2D = null # For homing
 
 func _process(delta):
-	position += direction * projectile_data.speed_multiplier * 200 * delta #Use the speed multiplier
+	if projectile_data:
+		if projectile_data.movement_pattern == "curve":
+			direction = direction.rotated(projectile_data.curve_strength * delta)
+		elif projectile_data.movement_pattern == "homing" and is_instance_valid(target_face):
+			var target_dir = global_position.direction_to(target_face.global_position)
+			direction = direction.lerp(target_dir, projectile_data.homing_strength * delta).normalized()
+			
+		position += direction * projectile_data.speed_multiplier * 200 * delta
 
 func set_direction(new_direction):
 	direction = new_direction

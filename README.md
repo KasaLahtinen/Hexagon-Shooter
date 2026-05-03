@@ -32,9 +32,9 @@ Hexagon Shooter is a fast-paced, skill-based arcade game where players control a
     *   ~~Design visual health indicators for each hexagon face.~~
     *   ~~Design and implement main menu, pause menu, and game over screen.~~
 *   **Milestone 5: Difficulty Balancing & Game Progression:**
-    *   Implement increasing projectile speed and frequency over time.
-    *   Introduce more complex projectile patterns as the player progresses (e.g., curves, homing projectiles).
-    *   Consider reducing the initial health of hexagon faces as difficulty increases.
+    *   ~~Implement increasing projectile speed and frequency over time.~~
+    *   ~~Introduce more complex projectile patterns as the player progresses (e.g., curves, homing projectiles).~~
+    *   ~~Consider reducing the initial health of hexagon faces as difficulty increases.~~
 *   **Milestone 6: Highscore and Networking:**
     *   Implement local and global high score tracking.
     *   Implement server-side validation and security measures to prevent cheating.
