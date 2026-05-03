@@ -131,7 +131,7 @@ func _play_step(step: int):
 	
 	# Bass layer
 	var bass_notes = [55.0, 55.0, 65.4, 55.0, 73.4, 73.4, 65.4, 65.4]
-	var note_idx = (step / 2) % 8
+	var note_idx = int(step * 0.5) % 8
 	
 	if combo_level >= 1:
 		if step % 2 == 0: # 8th notes driving bass

@@ -21,9 +21,51 @@ func _ready():
 	game_over_menu.hide()
 	main_menu.show()
 	
+	# Create a message label for the HUD for powerups
+	var message_label = Label.new()
+	message_label.name = "MessageLabel"
+	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message_label.set_anchors_preset(Control.PRESET_CENTER)
+	message_label.add_theme_font_size_override("font_size", 48)
+	# Add a simple outline
+	message_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	message_label.add_theme_constant_override("outline_size", 8)
+	message_label.hide()
+	hud.add_child(message_label)
+	
 	play_button.pressed.connect(_on_play_pressed)
 	theme_button.pressed.connect(_on_theme_pressed)
 	retry_button.pressed.connect(_on_retry_pressed)
+	
+	# Add an informational label about Powerups to the Main Menu
+	var info_label = Label.new()
+	info_label.text = "Catch GOLDEN Diamonds for Power-Ups!\n✦ SHIELD: Restores Hexagon Health\n✦ SLOW-MO: Slows Time\n✦ SYNC: Recolors Enemies"
+	info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	info_label.offset_top = -160
+	info_label.modulate = Color.GOLD
+	info_label.add_theme_font_size_override("font_size", 22)
+	main_menu.add_child(info_label)
+
+func show_popup_message(text: String, color: Color):
+	var msg = hud.get_node("MessageLabel")
+	if msg:
+		msg.text = text
+		msg.modulate = color
+		msg.modulate.a = 1.0
+		msg.show()
+		
+		# Cancel previous tween if it exists to avoid overlapping animations
+		if msg.has_meta("tween"):
+			var old_tween = msg.get_meta("tween")
+			if old_tween and old_tween.is_valid():
+				old_tween.kill()
+				
+		var tween = create_tween()
+		msg.set_meta("tween", tween)
+		tween.tween_interval(1.5)
+		tween.tween_property(msg, "modulate:a", 0.0, 0.5)
+		tween.tween_callback(msg.hide)
 
 func update_hud(score: int, combo: int, multiplier: int):
 	score_label.text = str(score)

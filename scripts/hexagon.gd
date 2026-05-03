@@ -27,7 +27,11 @@ func _ready():
 	core_area.area_entered.connect(_on_core_hit)
 	
 	var core_visual = Polygon2D.new()
-	core_visual.polygon = generate_hexagon_points(base_radius * 0.8)
+	var circle_points = PackedVector2Array()
+	for j in range(32):
+		var angle = (float(j) / 32.0) * TAU
+		circle_points.append(Vector2(base_radius * 0.8, 0).rotated(angle))
+	core_visual.polygon = circle_points
 	core_visual.color = Color(1.5, 1.5, 1.5, 1.0) # White, slightly overdriven for glow
 	$Core.add_child(core_visual)
 
@@ -85,6 +89,10 @@ func _process(delta):
 		target_rot += deg_to_rad(ROTATION_ANGLE)
 		
 	rotation = lerp(rotation, target_rot, rotation_speed * delta)
+	
+	# Keep the core from rotating visually by counteracting the parent's rotation
+	if has_node("Core"):
+		$Core.global_rotation = 0.0
 
 func _input(event):
 	if event is InputEventScreenTouch and event.pressed:

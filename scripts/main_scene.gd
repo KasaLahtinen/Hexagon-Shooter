@@ -59,14 +59,14 @@ func spawn_projectile():
 		projectile.set_color(random_color)
 	
 	# Difficulty Scaling based on score
-	# Drastically lowered the divisor so the difficulty ramps up much more slowly
-	var difficulty_level = score / 1500.0
+	# Drastically lowered the divisor so the difficulty ramps up much more quickly
+	var difficulty_level = score / 400.0
 	
-	# Increase spawn rate (minimum 0.6 seconds)
-	projectile_timer.wait_time = max(0.6, 2.0 - (difficulty_level * 0.15))
+	# Increase spawn rate (minimum 0.4 seconds)
+	projectile_timer.wait_time = max(0.4, 2.0 - (difficulty_level * 0.25))
 	
 	# Increase global speed multiplier
-	projectile.projectile_data.speed_multiplier = 1.0 + min(difficulty_level * 0.15, 1.5)
+	projectile.projectile_data.speed_multiplier = 1.0 + min(difficulty_level * 0.3, 2.0)
 	
 	# Introduce complex patterns randomly after score 100
 	if difficulty_level > 1.0 and randf() < 0.3:
@@ -89,12 +89,29 @@ func spawn_projectile():
 				projectile.target_face = hexagon
 	
 	# Calculate spawn position on a perfect circle inside the screen bounds
-	# This ensures the player has exactly the same reaction time from all directions regardless of device aspect ratio.
+	# We want to spawn outside the screen, but normalize the speed so the time to reach the center is constant.
 	var screen_size = get_viewport_rect().size
-	var spawn_radius = (min(screen_size.x, screen_size.y) / 2.0) - 20.0
+	var half_width = screen_size.x / 2.0
+	var half_height = screen_size.y / 2.0
 	
 	var random_angle = randf() * 360
-	var spawn_position = hexagon.position + Vector2(spawn_radius, 0).rotated(deg_to_rad(random_angle))
+	var dir = Vector2.RIGHT.rotated(deg_to_rad(random_angle))
+	
+	var t_x = INF
+	if abs(dir.x) > 0.0001:
+		t_x = half_width / abs(dir.x)
+	var t_y = INF
+	if abs(dir.y) > 0.0001:
+		t_y = half_height / abs(dir.y)
+		
+	# Spawn 60px outside the screen bounds
+	var distance_to_edge = min(t_x, t_y) + 60.0
+	var spawn_position = hexagon.position + dir * distance_to_edge
+	
+	# Adjust speed multiplier so that time to reach center is constant regardless of spawn distance
+	var standard_distance = min(half_width, half_height)
+	var speed_compensation = distance_to_edge / standard_distance
+	projectile.projectile_data.speed_multiplier *= speed_compensation
 
 	projectile.position = spawn_position
 	var target_position
@@ -111,6 +128,9 @@ func spawn_projectile():
 	projectile.set_direction(direction)
 	projectile.set_color(projectile.projectile_data.projectile_color)
 	projectile.add_to_group("projectiles")
+	
+	# Apply the shape after all properties (like movement pattern and powerup status) are set
+	projectile._apply_shape()
 
 
 func find_closest_face(spawn_position):
@@ -198,6 +218,7 @@ func _on_projectile_mismatched(face):
 
 func _on_powerup_collected(powerup_type):
 	if powerup_type == "slow_motion":
+		ui.show_popup_message("SLOW MOTION!", Color.GOLD)
 		Engine.time_scale = 0.5
 		# Ignore time scale for the reset timer so it lasts 5 real-life seconds
 		get_tree().create_timer(5.0, true, false, true).timeout.connect(func(): Engine.time_scale = 1.0)
@@ -206,12 +227,14 @@ func _on_powerup_collected(powerup_type):
 		var faces = hexagon.get_node("Faces").get_children()
 		if faces.size() > 0:
 			var random_face_color = faces[randi() % faces.size()].face_color
+			ui.show_popup_message("COLOR SYNC!", random_face_color)
 			var active_projectiles = get_tree().get_nodes_in_group("projectiles")
 			for p in active_projectiles:
 				# Don't change other powerups
 				if not p.projectile_data.is_powerup:
 					p.set_color(random_face_color)
 	elif powerup_type == "shield":
+		ui.show_popup_message("SHIELD RESTORED!", Color.CYAN)
 		# Fully heal all faces
 		var faces = hexagon.get_node("Faces").get_children()
 		for face in faces:
