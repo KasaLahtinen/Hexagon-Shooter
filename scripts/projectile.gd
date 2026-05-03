@@ -4,8 +4,14 @@ extends Area2D
 
 var direction = Vector2.ZERO
 var target_face: Node2D = null # For homing
+var lifespan: float = 12.0 # Destroy after 12 seconds to prevent memory leaks
 
 func _process(delta):
+	lifespan -= delta
+	if lifespan <= 0:
+		queue_free()
+		return
+		
 	if projectile_data:
 		if projectile_data.movement_pattern == "curve":
 			direction = direction.rotated(projectile_data.curve_strength * delta)

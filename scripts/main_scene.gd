@@ -50,7 +50,8 @@ func spawn_projectile():
 	projectile.set_color(random_color)
 	
 	# Difficulty Scaling based on score
-	var difficulty_level = score / 100.0
+	# Drastically lowered the divisor so the difficulty ramps up much more slowly
+	var difficulty_level = score / 1500.0
 	
 	# Increase spawn rate (minimum 0.6 seconds)
 	projectile_timer.wait_time = max(0.6, 2.0 - (difficulty_level * 0.15))
@@ -62,8 +63,9 @@ func spawn_projectile():
 	if difficulty_level > 1.0 and randf() < 0.3:
 		if randf() < 0.5:
 			projectile.projectile_data.movement_pattern = "curve"
-			# Randomly curve left or right
-			projectile.projectile_data.curve_strength = randf_range(1.0, 2.5) * (1 if randi() % 2 == 0 else -1)
+			# Greatly reduced curve strength so it's a gentle arc that actually hits the center
+			# rather than a tight circle that orbits forever
+			projectile.projectile_data.curve_strength = randf_range(0.15, 0.4) * (1 if randi() % 2 == 0 else -1)
 		else:
 			projectile.projectile_data.movement_pattern = "homing"
 			projectile.projectile_data.homing_strength = randf_range(1.5, 3.5)
