@@ -1,0 +1,4 @@
+0.1.1 bugfix release:
+- Fixed Android touch rotation cancellation caused by emulated mouse events (DEVICE_ID_EMULATION)
+- Raised vertical swipe threshold to prevent accidental ring shifts on corner thumb taps
+- Snapped outer ring alignment flush to 0 deg when starting a run from the Main Menu
