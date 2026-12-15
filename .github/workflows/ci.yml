@@ -1,0 +1,135 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.8-stable"
+  GODOT_TEMPLATES_DIR: "4.8.stable"
+
+jobs:
+  test:
+    name: Headless Tests & Boot Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Godot headless binary
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/bin/godot
+          key: godot-linux-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot ${{ env.GODOT_VERSION }}
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.local/bin /tmp/godot-dl
+          curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o /tmp/godot-dl/godot.zip
+          unzip -q -o /tmp/godot-dl/godot.zip -d /tmp/godot-dl
+          mv "/tmp/godot-dl/Godot_v${GODOT_VERSION}_linux.x86_64" ~/.local/bin/godot
+          chmod +x ~/.local/bin/godot
+          rm -rf /tmp/godot-dl
+
+      - name: Strip editor-only godot_ai plugin for clean checkout
+        run: python3 scripts/dev/strip_dev_plugins.py project.godot
+
+      - name: Import resources & run verify_game.gd
+        run: |
+          ~/.local/bin/godot --headless --path . --import
+          ~/.local/bin/godot --headless --path . --script res://tests/verify_game.gd
+          ~/.local/bin/godot --headless --path . --quit-after 60
+
+  debug-apk:
+    name: Android Debug APK
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Godot headless binary
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/bin/godot
+          key: godot-linux-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot ${{ env.GODOT_VERSION }}
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.local/bin /tmp/godot-dl
+          curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o /tmp/godot-dl/godot.zip
+          unzip -q -o /tmp/godot-dl/godot.zip -d /tmp/godot-dl
+          mv "/tmp/godot-dl/Godot_v${GODOT_VERSION}_linux.x86_64" ~/.local/bin/godot
+          chmod +x ~/.local/bin/godot
+          rm -rf /tmp/godot-dl
+
+      - name: Cache Godot export templates
+        id: cache-templates
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATES_DIR }}
+          key: godot-templates-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot export templates
+        if: steps.cache-templates.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR} /tmp/godot-tpl
+          curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz" -o /tmp/godot-tpl/templates.tpz
+          unzip -q -o /tmp/godot-tpl/templates.tpz -d /tmp/godot-tpl/extracted
+          mv /tmp/godot-tpl/extracted/templates/* ~/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR}/
+          rm -rf /tmp/godot-tpl
+
+      - name: Install Android SDK components (build-tools 36.1.0 & android-36)
+        run: |
+          SDK_BIN="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          yes | "$SDK_BIN" --sdk_root="$ANDROID_HOME" "cmdline-tools;latest" "build-tools;36.1.0" "platforms;android-36" >/dev/null
+
+      - name: Configure ephemeral debug keystore & Godot editor settings
+        run: |
+          mkdir -p ~/.android ~/.config/godot
+          if [[ ! -f ~/.android/debug.keystore ]]; then
+            keytool -genkeypair -v -keystore ~/.android/debug.keystore \
+              -alias androiddebugkey -storepass android -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US" >/dev/null
+          fi
+          cat > ~/.config/godot/editor_settings-4.8.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_HOME}"
+          export/android/debug_keystore = "${HOME}/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Export Android Debug APK
+        run: GODOT_BIN=~/.local/bin/godot ./scripts/dev/export_android.sh debug
+
+      - name: Verify APK permissions (expect none)
+        run: |
+          PERMS=$("$ANDROID_HOME/build-tools/36.1.0/aapt2" dump permissions build/android/hexagon-shooter-debug.apk | grep "uses-permission" || true)
+          if [[ -n "$PERMS" ]]; then
+            echo "ERROR: Unexpected Android permissions found:" >&2
+            echo "$PERMS" >&2
+            exit 1
+          fi
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hexagon-shooter-debug-apk
+          path: build/android/hexagon-shooter-debug.apk
+          retention-days: 14

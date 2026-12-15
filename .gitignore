@@ -1,10 +1,16 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+build/
 *.apk
+*.apk.idsig
 *.idsig
-export_presets.cfg
+*.aab
+*.keystore
+*.jks
 *.uid
 icon.svg.import
-.gitignore
-icon.svg
+.idea/
+addons/godot_ai/
+__pycache__/
+*.pyc

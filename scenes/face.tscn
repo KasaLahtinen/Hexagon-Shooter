@@ -1,10 +1,16 @@
-[gd_scene load_steps=2 format=3 uid="uid://sw0v2hly1avu"]
+[gd_scene load_steps=4 format=3 uid="uid://sw0v2hly1avu"]
 
 [ext_resource type="Script" path="res://scripts/face.gd" id="1_7jvf5"]
 [ext_resource type="Shader" path="res://assets/face_shader.gdshader" id="2_shader"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_face"]
 shader = ExtResource("2_shader")
+shader_parameter/beat_pulse = 0.0
+shader_parameter/health_ratio = 1.0
+shader_parameter/is_focus = 0.0
+shader_parameter/flash_amount = 0.0
+shader_parameter/ring_emphasis = 1.0
+shader_parameter/flash_color = Color(1, 1, 1, 1)
 
 [node name="Face" type="Area2D"]
 script = ExtResource("1_7jvf5")
@@ -14,3 +20,27 @@ material = SubResource("ShaderMaterial_face")
 color = Color(1, 0.160784, 1, 1)
 
 [node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="."]
+
+[node name="FocusMarker" type="Line2D" parent="."]
+visible = false
+width = 3.5
+default_color = Color(1.25, 1.12, 0.48, 1)
+joint_mode = 2
+begin_cap_mode = 2
+end_cap_mode = 2
+
+[node name="FocusBadge" type="Label" parent="."]
+visible = false
+offset_left = -18.0
+offset_top = -12.0
+offset_right = 18.0
+offset_bottom = 12.0
+pivot_offset = Vector2(18, 12)
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.65, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 15
+text = "2×"
+horizontal_alignment = 1
+vertical_alignment = 1

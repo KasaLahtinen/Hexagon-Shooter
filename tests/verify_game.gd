@@ -1,0 +1,321 @@
+extends SceneTree
+
+## Automated headless verification suite for Hexagon Shooter.
+## Run with: godot --headless --path . --script res://tests/verify_game.gd
+
+var _failures: Array[String] = []
+var _steps_seen: int = 0
+var _beats_seen: int = 0
+
+func _assert(cond: bool, msg: String):
+	if not cond:
+		_failures.append(msg)
+		printerr("FAIL: ", msg)
+	else:
+		print("PASS: ", msg)
+
+func _initialize():
+	call_deferred("_run_tests")
+
+func _run_tests():
+	var main_packed: PackedScene = load("res://scenes/main_scene.tscn")
+	_assert(main_packed != null, "Main scene loads cleanly")
+	if not main_packed:
+		_finish()
+		return
+
+	var main = main_packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+
+	var hex = main.get_node("Hexagon")
+	_assert(hex != null, "Hexagon node present")
+	var faces = hex.get_all_faces()
+	_assert(faces.size() == 18, "3 concentric rings x 6 faces = 18 faces")
+
+	# Verify uniform color per ring and exactly 1 Focus Facet on Ring2
+	var focus_count: int = 0
+	var focus_face = null
+	var colors = Palette.get_colors()
+	for layer in range(3):
+		var ring = hex.ring_nodes[layer]
+		_assert(ring.get_child_count() == 6, "Ring%d has 6 faces" % layer)
+		for f in ring.get_children():
+			_assert(f.face_color.is_equal_approx(colors[layer]), "Ring%d face matches initial ring color" % layer)
+			if f.is_focus:
+				focus_count += 1
+				focus_face = f
+				_assert(layer == 2, "Focus Facet is on Ring2")
+	_assert(focus_count == 1, "Exactly 1 Focus Facet exists initially")
+
+	# Verify radial color shift Inside -> Outside: [0,1,2] -> [2,0,1] -> [1,2,0] -> [0,1,2]
+	hex.shift_rings()
+	_assert(hex.ring_color_indices == [2, 0, 1], "First shift cycles [0,1,2] -> [2,0,1]")
+	_assert(hex.ring_nodes[2].get_child(0).face_color.is_equal_approx(colors[1]), "Ring2 updated to color 1 after shift")
+	hex.shift_rings()
+	_assert(hex.ring_color_indices == [1, 2, 0], "Second shift cycles [2,0,1] -> [1,2,0]")
+	hex.shift_rings()
+	_assert(hex.ring_color_indices == [0, 1, 2], "Third shift returns to [0,1,2]")
+
+	# Start game via UI Play button so MainMenu hides cleanly
+	main.tutorial_completed = false
+	main.ui._on_play_pressed()
+	await process_frame
+	_assert(main._tutorial_active == true, "Warm-up tutorial activates on first run")
+	main._tutorial_breather_steps = 0
+	main._process_tutorial_step()
+	_assert(main._tutorial_step == 1, "Tutorial Step 0 spawned cleanly")
+	_assert(is_instance_valid(main._tutorial_shot), "Tutorial shot instantiated")
+	if is_instance_valid(main._tutorial_shot):
+		_assert(main._tutorial_shot.projectile_data.projectile_color.is_equal_approx(hex.get_outer_color()), "Tutorial Step 0 matches outer ring color")
+		main._tutorial_shot.queue_free()
+	main.skip_tutorial()
+	_assert(main._tutorial_active == false, "skip_tutorial() exits warm-up cleanly")
+
+	# Test desktop mouse clicks (L = rotate CCW, R = rotate CW, Middle = shift) and Android touch center tap
+	var center_canvas_pos: Vector2 = hex.get_global_transform_with_canvas().origin
+	var click_mid := InputEventMouseButton.new()
+	click_mid.button_index = MOUSE_BUTTON_MIDDLE
+	click_mid.pressed = true
+	click_mid.position = center_canvas_pos
+	hex._unhandled_input(click_mid)
+	_assert(hex.ring_color_indices == [2, 0, 1], "Middle mouse click shifts rings [0,1,2] -> [2,0,1]")
+	# Shift twice more to return to [0,1,2]
+	hex.shift_rings()
+	hex.shift_rings()
+
+	# Test Android InputEventScreenTouch center tap shifts rings
+	var touch_center_p := InputEventScreenTouch.new()
+	touch_center_p.index = 0
+	touch_center_p.pressed = true
+	touch_center_p.position = center_canvas_pos
+	hex._unhandled_input(touch_center_p)
+	var touch_center_r := InputEventScreenTouch.new()
+	touch_center_r.index = 0
+	touch_center_r.pressed = false
+	touch_center_r.position = center_canvas_pos
+	hex._unhandled_input(touch_center_r)
+	_assert(hex.ring_color_indices == [2, 0, 1], "Android touch center tap shifts rings [0,1,2] -> [2,0,1]")
+	hex.shift_rings()
+	hex.shift_rings()
+	hex._last_touch_msec = -1000 # Reset touch debounce for desktop mouse tests
+
+	var rot_before_click: float = hex.target_outer_rot
+	var click_left_p := InputEventMouseButton.new()
+	click_left_p.button_index = MOUSE_BUTTON_LEFT
+	click_left_p.pressed = true
+	click_left_p.position = center_canvas_pos
+	hex._unhandled_input(click_left_p)
+	_assert(abs((hex.target_outer_rot - rot_before_click) + (PI / 3.0)) < 0.001, "Left mouse click rotates outer ring -60 deg")
+
+	var click_right_p := InputEventMouseButton.new()
+	click_right_p.button_index = MOUSE_BUTTON_RIGHT
+	click_right_p.pressed = true
+	click_right_p.position = center_canvas_pos
+	hex._unhandled_input(click_right_p)
+	_assert(abs(hex.target_outer_rot - rot_before_click) < 0.001, "Right mouse button rotates outer ring +60 deg")
+
+	# Verify generated Hi-Res textures & vectorized SVG assets load cleanly
+	for asset_path in [
+		"res://assets/textures/bg_cyberpunk.png",
+		"res://assets/textures/bg_synthwave.png",
+		"res://assets/textures/bg_pastel.png",
+		"res://assets/textures/app_icon.png",
+		"res://assets/vectors/proj_dart.svg",
+		"res://assets/vectors/proj_crescent.svg",
+		"res://assets/vectors/proj_seeker.svg",
+		"res://assets/vectors/proj_powerup.svg",
+		"res://assets/projectile_3d_bevel.gdshader"
+	]:
+		_assert(ResourceLoader.exists(asset_path) and load(asset_path) != null, "Asset loads: " + asset_path)
+
+	# Verify Hybrid 2D <-> 3D Stage3D lifecycle
+	var stage_3d = main.get_node("Stage3D")
+	_assert(stage_3d != null, "Stage3D node present")
+	_assert(stage_3d.sub_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "Stage3D starts asleep (UPDATE_DISABLED) at x1")
+	_assert(stage_3d.orbit_light != null and stage_3d.transition_ring != null, "Stage3D OrbitLight and TransitionRing nodes present")
+	var env_3d: Environment = stage_3d.get_node("SubViewport/World3D/WorldEnvironment").environment
+	_assert(env_3d.ambient_light_energy <= 0.3, "3D ambient light energy kept low (<= 0.3) for metallic contrast")
+	stage_3d.set_target_multiplier(3)
+	_assert(is_equal_approx(stage_3d.target_blend, 1.0) and is_equal_approx(stage_3d.target_pitch_deg, 14.0), "Stage3D targets 14 deg tilt at x3")
+	_assert(stage_3d._transition_flash > 0.5, "Stage3D triggers transformation light flash on 2D->3D")
+	stage_3d.set_target_multiplier(4)
+	_assert(is_equal_approx(stage_3d.target_pitch_deg, 20.0), "Stage3D targets 20 deg tilt at x4")
+	stage_3d.set_target_multiplier(5)
+	_assert(is_equal_approx(stage_3d.target_pitch_deg, 25.0), "Stage3D targets 25 deg Tactical Arcade Tilt at x5")
+	for _f in range(15):
+		stage_3d._process(0.05)
+	_assert(stage_3d.sub_viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS, "Stage3D wakes up (UPDATE_ALWAYS) during 3D transition")
+	_assert(stage_3d._face_mirrors.size() == 18, "Stage3D mirrors all 18 extruded 3D faces")
+	_assert(abs(stage_3d.ring_nodes_3d[2].rotation.y - (-hex.outer_rot)) < 0.01, "Stage3D outer ring rotation mirrors 2D outer_rot")
+	stage_3d.reset_2d_immediately()
+	_assert(stage_3d.sub_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "Stage3D returns cleanly to UPDATE_DISABLED on reset")
+
+	# Verify projectile set_visual_alpha fades top_level Trail cleanly & Stage3D mirrors as bevel Sprite3D
+	var p_trail_test = load("res://scenes/projectile.tscn").instantiate()
+	var p_trail_data: ProjectileData = load("res://resources/BasicProjectileWhite.tres").duplicate()
+	p_trail_test.projectile_data = p_trail_data
+	p_trail_test.add_to_group("projectiles")
+	main.projectile_container.add_child(p_trail_test)
+	stage_3d.set_target_multiplier(3)
+	stage_3d._sync_projectiles_3d(0.016)
+	var mirrored = stage_3d._proj_mirrors.get(p_trail_test.get_instance_id(), {}).get("node", null)
+	_assert(mirrored is Sprite3D and mirrored.material_override is ShaderMaterial, "Stage3D mirrors 2D projectile as bevel-shaded Sprite3D")
+	stage_3d.reset_2d_immediately()
+	p_trail_test.set_visual_alpha(0.0)
+	_assert(is_equal_approx(p_trail_test.get_node("Trail").modulate.a, 0.0) and not p_trail_test.get_node("Trail").visible, "Projectile set_visual_alpha(0.0) hides top_level Trail in 3D mode")
+	p_trail_test.queue_free()
+
+	# Test multiplier-driven enemy color pool scaling
+	main.combo_multiplier = main.compute_multiplier(0)
+	_assert(main.combo_multiplier == 1 and main.get_active_enemy_colors().size() == 1, "Combo 0 -> x1 multiplier & 1 enemy color")
+	main.combo_multiplier = main.compute_multiplier(3)
+	_assert(main.combo_multiplier == 2 and main.get_active_enemy_colors().size() == 2, "Combo 3 -> x2 multiplier & 2 enemy colors")
+	main.combo_multiplier = main.compute_multiplier(7)
+	_assert(main.combo_multiplier == 3 and main.get_active_enemy_colors().size() == 3, "Combo 7 -> x3 multiplier & 3 enemy colors")
+	main.combo_multiplier = main.compute_multiplier(13)
+	_assert(main.combo_multiplier == 4, "Combo 13 -> x4 multiplier")
+	main.combo_multiplier = main.compute_multiplier(21)
+	_assert(main.combo_multiplier == 5, "Combo 21 -> x5 MAX multiplier")
+	main.combo_multiplier = 1
+
+	await create_timer(0.25).timeout
+	_assert(abs(hex.ring_nodes[0].rotation) < 0.0001, "Ring0 remains stationary on rotate")
+	_assert(abs(hex.ring_nodes[1].rotation) < 0.0001, "Ring1 remains stationary on rotate")
+	_assert(abs(hex.ring_nodes[2].rotation - hex.target_outer_rot) < 0.05, "Ring2 settled to target_outer_rot after -60 + +60")
+
+	# Test Focus 2x scoring + overflow healing
+
+	var damaged_face = hex.ring_nodes[0].get_child(0)
+	damaged_face.face_health = 1
+	damaged_face.update_visuals()
+
+	var p_scene: PackedScene = load("res://scenes/projectile.tscn")
+	var p_focus = p_scene.instantiate()
+	var p_data: ProjectileData = load("res://resources/BasicProjectileWhite.tres").duplicate()
+	p_data.projectile_color = focus_face.face_color
+	p_focus.projectile_data = p_data
+	p_focus.add_to_group("projectiles")
+	main.projectile_container.add_child(p_focus)
+
+	focus_face._on_area_entered(p_focus)
+	_assert(main.score == 20, "Focus match awards 2x base points (20)")
+	_assert(damaged_face.face_health == 3, "Focus match +2 overflow heal restored Ring0 damaged face to 3")
+
+	# Test double-hit guard on consumed projectile
+	var other_face = hex.ring_nodes[2].get_child(1)
+	other_face._on_area_entered(p_focus)
+	_assert(main.score == 20, "Double-hit guard prevents already-consumed projectile from scoring twice")
+
+	# Test Focus promotion when Focus face is destroyed
+	focus_face.face_health = 1
+	var p_bad = p_scene.instantiate()
+	var p_bad_data: ProjectileData = load("res://resources/BasicProjectileWhite.tres").duplicate()
+	p_bad_data.projectile_color = colors[1] # Mismatch with Ring2 (color 2)
+	p_bad.projectile_data = p_bad_data
+	p_bad.add_to_group("projectiles")
+	main.projectile_container.add_child(p_bad)
+	focus_face._on_area_entered(p_bad)
+	await process_frame
+
+	var new_focus_count: int = 0
+	for f in hex.ring_nodes[2].get_children():
+		if f.is_focus:
+			new_focus_count += 1
+	_assert(new_focus_count == 1, "Focus Facet automatically promoted to surviving Ring2 face upon destruction")
+
+	# Test theme switching after face destruction (must not crash)
+	main._on_change_theme()
+	_assert(Palette.current_scheme == "synthwave", "Theme switched safely after face destruction")
+
+	# Test Slow-Mo keeps Engine.time_scale == 1.0 and resets cleanly
+	main.activate_slow_motion(true)
+	_assert(is_equal_approx(Engine.time_scale, 1.0), "Slow-Mo keeps Engine.time_scale == 1.0")
+	_assert(main.gameplay_time_scale < 0.6, "Slow-Mo reduces gameplay_time_scale")
+	main.activate_slow_motion(false)
+	_assert(is_equal_approx(main.gameplay_time_scale, 1.0), "Slow-Mo resets gameplay_time_scale to 1.0")
+
+	# Test SynthEngine 64-step 4-bar cycle across Tiers 0..4
+	var synth = root.get_node("SynthEngine")
+	_assert(synth != null, "SynthEngine autoload is active")
+	synth.reset_run()
+	synth.step_triggered.connect(func(_sp, _sb, _b): _steps_seen += 1)
+	synth.beat_triggered.connect(func(_bt, _b): _beats_seen += 1)
+
+	var combos_to_test: Array[int] = [0, 3, 7, 13, 21]
+	var prev_bpm: float = 0.0
+	for t_idx in range(combos_to_test.size()):
+		synth.set_combo(combos_to_test[t_idx])
+		_assert(synth.get_intensity_tier() == t_idx, "Combo %d maps to Tier %d" % [combos_to_test[t_idx], t_idx])
+		_assert(synth.target_bpm > prev_bpm, "Tier %d target BPM (%0.1f) scales upward" % [t_idx, synth.target_bpm])
+		prev_bpm = synth.target_bpm
+
+	var samples: Array[Vector2] = synth.step_sequencer_for_test(64)
+	synth.play_dimension_shift_sfx(true)
+	synth.play_dimension_shift_sfx(false)
+	_assert(_steps_seen == 64, "64-step phrase emitted 64 step_triggered signals")
+	_assert(_beats_seen == 16, "64-step phrase emitted 16 beat_triggered signals")
+	var all_bounded: bool = true
+	for s in samples:
+		if is_nan(s.x) or is_nan(s.y) or abs(s.x) > 1.0 or abs(s.y) > 1.0:
+			all_bounded = false
+			break
+	_assert(all_bounded, "SynthEngine DSP output stays bounded [-1, 1] and non-NaN across full 4-bar phrase")
+
+	# Test Android readiness: ProjectSettings, icons, metadata, audio suspend, safe area, and Back/pause lifecycle
+	_assert(int(ProjectSettings.get_setting("display/window/handheld/orientation", -1)) == 1, "Portrait handheld orientation locked (1)")
+	_assert(ProjectSettings.get_setting("application/config/quit_on_go_back", true) == false, "quit_on_go_back disabled for custom Android Back handling")
+	_assert(ProjectSettings.get_setting("rendering/rendering_device/fallback_to_opengl3", false) == true, "GLES3 fallback enabled alongside mobile Vulkan renderer")
+
+	for icon_path in [
+		"res://assets/textures/android_icon_192.png",
+		"res://assets/textures/android_icon_fg_432.png",
+		"res://assets/textures/android_icon_bg_432.png"
+	]:
+		var tex = load(icon_path)
+		_assert(tex is Texture2D, "Android launcher icon loads as Texture2D: %s" % icon_path)
+
+	_assert(FileAccess.file_exists("res://LICENSE"), "MIT LICENSE file exists")
+	_assert(FileAccess.file_exists("res://fastlane/metadata/android/en-US/title.txt"), "Fastlane Android metadata title.txt exists")
+
+	synth.set_audio_suspended(true)
+	_assert(synth.audio_suspended and AudioServer.is_bus_mute(0), "SynthEngine.set_audio_suspended(true) suspends sequencer and mutes master bus")
+	synth.set_audio_suspended(false)
+	_assert(not synth.audio_suspended and not AudioServer.is_bus_mute(0), "SynthEngine.set_audio_suspended(false) resumes sequencer and unmutes master bus")
+
+	var base_score_top: float = main.ui.score_label.offset_top
+	var base_pause_top: float = main.ui.pause_button.offset_top
+	var base_hint_bottom: float = main.ui.touch_hint_label.offset_bottom
+	main.ui.apply_safe_area_insets(48.0, 24.0)
+	_assert(is_equal_approx(main.ui.score_label.offset_top, base_score_top + 48.0), "Safe-area shifts ScoreLabel down by +48px")
+	_assert(is_equal_approx(main.ui.pause_button.offset_top, base_pause_top + 48.0), "Safe-area shifts PauseButton down by +48px")
+	_assert(is_equal_approx(main.ui.touch_hint_label.offset_bottom, base_hint_bottom - 24.0), "Safe-area shifts TouchHintLabel up by -24px")
+	main.ui.apply_safe_area_insets(0.0, 0.0)
+	_assert(is_equal_approx(main.ui.score_label.offset_top, base_score_top), "Safe-area resets ScoreLabel cleanly to base offset")
+
+	main._begin_run(false)
+	_assert(main.game_active and not paused, "Run active before Android Back / pause lifecycle checks")
+	main._last_back_msec = -1000
+	main.handle_back_request()
+	_assert(paused and main.ui.pause_menu.visible, "Android Back pauses active gameplay and opens PauseMenu")
+	main._last_back_msec = -1000
+	main.handle_back_request()
+	_assert(not paused and not main.ui.pause_menu.visible, "Android Back resumes paused gameplay and closes PauseMenu")
+	main._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	_assert(paused and main.ui.pause_menu.visible and synth.audio_suspended, "NOTIFICATION_APPLICATION_PAUSED auto-pauses active run and suspends audio")
+	main._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	_assert(not synth.audio_suspended and paused, "NOTIFICATION_APPLICATION_RESUMED restores audio while keeping PauseMenu open")
+	paused = false
+
+	main.queue_free()
+	await process_frame
+	_finish()
+
+func _finish():
+	if _failures.is_empty():
+		print("ALL TESTS PASSED")
+		quit(0)
+	else:
+		printerr("FAILED COUNT: ", _failures.size())
+		quit(1)

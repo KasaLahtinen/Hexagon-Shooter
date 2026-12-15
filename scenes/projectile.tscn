@@ -1,31 +1,33 @@
-[gd_scene load_steps=3 format=3 uid="uid://caggmfxqw8nje"]
+[gd_scene load_steps=5 format=3 uid="uid://caggmfxqw8nje"]
 
 [ext_resource type="Script" path="res://scripts/projectile.gd" id="1_reiuk"]
-
 [ext_resource type="Shader" path="res://assets/projectile_shader.gdshader" id="2_shader"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_3wjwt"]
-radius = 20.0
-
-[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_trail"]
-gravity = Vector3(0, 0, 0)
-scale_min = 5.0
-scale_max = 10.0
+radius = 18.0
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_proj"]
 shader = ExtResource("2_shader")
+shader_parameter/beat_pulse = 0.0
+shader_parameter/is_powerup = 0.0
 
 [node name="Projectile" type="Area2D"]
 script = ExtResource("1_reiuk")
 
-[node name="Trail" type="GPUParticles2D" parent="."]
-amount = 16
-process_material = SubResource("ParticleProcessMaterial_trail")
-lifetime = 0.5
+[node name="Trail" type="Line2D" parent="."]
+top_level = true
+width = 12.0
+joint_mode = 2
+begin_cap_mode = 2
+end_cap_mode = 2
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("CircleShape2D_3wjwt")
 
 [node name="Polygon2D" type="Polygon2D" parent="."]
 material = SubResource("ShaderMaterial_proj")
-polygon = PackedVector2Array(0, -20, -20, 0, 0, 20, 20, 0)
+polygon = PackedVector2Array(0, -22, 14, 6, 0, 14, -14, 6)
+
+[node name="IconSprite" type="Sprite2D" parent="."]
+visible = false
+material = SubResource("ShaderMaterial_proj")

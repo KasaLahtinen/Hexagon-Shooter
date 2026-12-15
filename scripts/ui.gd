@@ -1,87 +1,226 @@
 extends CanvasLayer
 
+## Neon glass UI controller for Main Menu, HUD (with reactive score pop,
+## music tier/BPM pill, Slow-Mo bar, and auto-fading touch hints), Pause, and Game Over.
+
 signal start_game
 signal change_theme
+signal pause_toggled(paused: bool)
+signal restart_game
+signal main_menu_requested
+signal skip_tutorial
+signal replay_tutorial
 
-@onready var hud = $HUD
-@onready var score_label = $HUD/ScoreLabel
-@onready var combo_label = $HUD/ComboLabel
+@onready var hud: Control = $HUD
+@onready var score_label: Label = $HUD/ScoreLabel
+@onready var combo_label: Label = $HUD/ComboLabel
+@onready var music_pill: Label = $HUD/MusicPill
+@onready var message_label: Label = $HUD/MessageLabel
+@onready var slow_mo_bar: ProgressBar = $HUD/SlowMoBar
+@onready var pause_button: Button = $HUD/PauseButton
+@onready var skip_tutorial_button: Button = $HUD/SkipTutorialButton
+@onready var tutorial_banner: Label = $HUD/TutorialBanner
+@onready var touch_hint_label: Label = $HUD/TouchHintLabel
 
-@onready var main_menu = $MainMenu
-@onready var play_button = $MainMenu/PlayButton
-@onready var theme_button = $MainMenu/ThemeButton
+@onready var main_menu: Control = $MainMenu
+@onready var title_label: Label = $MainMenu/TitleLabel
+@onready var best_score_label: Label = $MainMenu/BestScoreLabel
+@onready var play_button: Button = $MainMenu/PlayButton
+@onready var theme_button: Button = $MainMenu/ThemeButton
+@onready var replay_tutorial_button: Button = $MainMenu/ReplayTutorialButton
+@onready var legend_label: Label = $MainMenu/LegendLabel
 
-@onready var game_over_menu = $GameOverMenu
-@onready var final_score_label = $GameOverMenu/FinalScoreLabel
-@onready var retry_button = $GameOverMenu/RetryButton
+@onready var pause_menu: Control = $PauseMenu
+@onready var pause_card: Panel = $PauseMenu/Card
+@onready var resume_button: Button = $PauseMenu/Card/ResumeButton
+@onready var restart_button: Button = $PauseMenu/Card/RestartButton
+@onready var pause_menu_button: Button = $PauseMenu/Card/MenuButton
+
+@onready var game_over_menu: Control = $GameOverMenu
+@onready var game_over_card: Panel = $GameOverMenu/Card
+@onready var new_best_badge: Label = $GameOverMenu/Card/NewBestBadge
+@onready var final_score_label: Label = $GameOverMenu/Card/FinalScoreLabel
+@onready var game_over_best_label: Label = $GameOverMenu/Card/BestScoreLabel
+@onready var retry_button: Button = $GameOverMenu/Card/RetryButton
+@onready var game_over_menu_button: Button = $GameOverMenu/Card/MenuButton
+
+var _last_score: int = 0
+var _hints_faded: bool = false
+var _base_offsets: Dictionary = {}
 
 func _ready():
-	# Initially hide everything except main menu
 	hud.hide()
+	pause_menu.hide()
 	game_over_menu.hide()
 	main_menu.show()
-	
-	# Create a message label for the HUD for powerups
-	var message_label = Label.new()
-	message_label.name = "MessageLabel"
-	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	message_label.set_anchors_preset(Control.PRESET_CENTER)
-	message_label.add_theme_font_size_override("font_size", 48)
-	# Add a simple outline
-	message_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	message_label.add_theme_constant_override("outline_size", 8)
-	message_label.hide()
-	hud.add_child(message_label)
-	
+
 	play_button.pressed.connect(_on_play_pressed)
 	theme_button.pressed.connect(_on_theme_pressed)
-	retry_button.pressed.connect(_on_retry_pressed)
-	
-	# Add an informational label about Powerups to the Main Menu
-	var info_label = Label.new()
-	info_label.text = "Catch GOLDEN Diamonds for Power-Ups!\n✦ SHIELD: Restores Hexagon Health\n✦ SLOW-MO: Slows Time\n✦ SYNC: Recolors Enemies"
-	info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	info_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	info_label.offset_top = -160
-	info_label.modulate = Color.GOLD
-	info_label.add_theme_font_size_override("font_size", 22)
-	main_menu.add_child(info_label)
+	replay_tutorial_button.pressed.connect(_on_replay_tutorial_pressed)
+	pause_button.pressed.connect(_on_pause_pressed)
+	skip_tutorial_button.pressed.connect(_on_skip_tutorial_pressed)
+	resume_button.pressed.connect(_on_resume_pressed)
+	restart_button.pressed.connect(_on_restart_pressed)
+	pause_menu_button.pressed.connect(_on_main_menu_pressed)
+	retry_button.pressed.connect(_on_restart_pressed)
+	game_over_menu_button.pressed.connect(_on_main_menu_pressed)
+
+	apply_theme_colors()
+	_cache_base_offsets()
+	get_viewport().size_changed.connect(_apply_safe_area_insets)
+	_apply_safe_area_insets()
+
+func apply_theme_colors():
+	var accent: Color = Palette.get_accent()
+	var colors: Array = Palette.get_colors()
+	var secondary: Color = colors[0]
+
+	title_label.modulate = accent * 1.15
+	best_score_label.modulate = Color(0.85, 0.9, 1.0, 0.85)
+	legend_label.modulate = Color(1.0, 0.88, 0.45, 0.92)
+	music_pill.modulate = accent
+
+	_style_button(play_button, accent)
+	_style_button(theme_button, secondary)
+	_style_button(replay_tutorial_button, Color(0.65, 0.72, 0.88))
+	_style_button(pause_button, accent)
+	_style_button(skip_tutorial_button, Color(1.0, 0.88, 0.45))
+	_style_button(resume_button, accent)
+	_style_button(restart_button, secondary)
+	_style_button(pause_menu_button, Color(0.65, 0.7, 0.85))
+	_style_button(retry_button, accent)
+	_style_button(game_over_menu_button, Color(0.65, 0.7, 0.85))
+
+	_style_panel(pause_card, accent)
+	_style_panel(game_over_card, Color(1.0, 0.22, 0.35))
+
+	var pill_style := StyleBoxFlat.new()
+	pill_style.bg_color = Color(0.05, 0.06, 0.12, 0.75)
+	pill_style.border_color = accent
+	pill_style.set_border_width_all(1)
+	pill_style.set_corner_radius_all(14)
+	music_pill.add_theme_stylebox_override("normal", pill_style)
+
+	var banner_style := StyleBoxFlat.new()
+	banner_style.bg_color = Color(0.05, 0.06, 0.14, 0.86)
+	banner_style.border_color = Color(1.0, 0.9, 0.45, 0.9)
+	banner_style.set_border_width_all(2)
+	banner_style.set_corner_radius_all(16)
+	banner_style.content_margin_left = 14
+	banner_style.content_margin_right = 14
+	tutorial_banner.add_theme_stylebox_override("normal", banner_style)
+	tutorial_banner.modulate = Color(1.0, 0.96, 0.78)
+
+func _style_button(btn: Button, border_c: Color):
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.06, 0.07, 0.14, 0.86)
+	normal.border_color = border_c
+	normal.set_border_width_all(2)
+	normal.set_corner_radius_all(16)
+
+	var hover := normal.duplicate()
+	hover.bg_color = border_c.darkened(0.68)
+	hover.border_color = border_c.lightened(0.25)
+
+	var pressed := normal.duplicate()
+	pressed.bg_color = border_c.darkened(0.45)
+
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", hover)
+	btn.add_theme_stylebox_override("pressed", pressed)
+	btn.add_theme_stylebox_override("focus", hover)
+
+func _style_panel(panel: Panel, border_c: Color):
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.04, 0.05, 0.11, 0.92)
+	style.border_color = border_c
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(22)
+	panel.add_theme_stylebox_override("panel", style)
+
+func set_best_score(best: int):
+	best_score_label.text = "BEST: " + str(best)
+
+func show_touch_hints(visible_state: bool):
+	_hints_faded = false
+	touch_hint_label.modulate.a = 0.85
+	if DisplayServer.is_touchscreen_available():
+		touch_hint_label.text = "TAP L / R: ROTATE OUTER   •   TAP CENTER / SWIPE: SHIFT RINGS"
+	else:
+		touch_hint_label.text = "L / R CLICK (or A / D): ROTATE   •   MIDDLE CLICK (or SPACE): SHIFT RINGS"
+	touch_hint_label.visible = visible_state
+
+func fade_touch_hints():
+	if _hints_faded or not touch_hint_label.visible:
+		return
+	_hints_faded = true
+	var tw = create_tween()
+	tw.tween_interval(1.0)
+	tw.tween_property(touch_hint_label, "modulate:a", 0.0, 0.8)
+	tw.tween_callback(touch_hint_label.hide)
+
+func show_tutorial_banner(text: String, show_skip: bool = true):
+	tutorial_banner.text = text
+	tutorial_banner.show()
+	skip_tutorial_button.visible = show_skip
+
+func hide_tutorial_banner():
+	tutorial_banner.hide()
+	skip_tutorial_button.hide()
 
 func show_popup_message(text: String, color: Color):
-	var msg = hud.get_node("MessageLabel")
-	if msg:
-		msg.text = text
-		msg.modulate = color
-		msg.modulate.a = 1.0
-		msg.show()
-		
-		# Cancel previous tween if it exists to avoid overlapping animations
-		if msg.has_meta("tween"):
-			var old_tween = msg.get_meta("tween")
-			if old_tween and old_tween.is_valid():
-				old_tween.kill()
-				
-		var tween = create_tween()
-		msg.set_meta("tween", tween)
-		tween.tween_interval(1.5)
-		tween.tween_property(msg, "modulate:a", 0.0, 0.5)
-		tween.tween_callback(msg.hide)
+	message_label.text = text
+	message_label.modulate = color
+	message_label.modulate.a = 1.0
+	message_label.show()
+
+	if message_label.has_meta("tween"):
+		var old_tween = message_label.get_meta("tween")
+		if old_tween and old_tween.is_valid():
+			old_tween.kill()
+
+	var tween = create_tween()
+	message_label.set_meta("tween", tween)
+	tween.tween_interval(1.2)
+	tween.tween_property(message_label, "modulate:a", 0.0, 0.45)
+	tween.tween_callback(message_label.hide)
+
+func set_slow_mo_visible(active: bool):
+	slow_mo_bar.visible = active
+	if active:
+		slow_mo_bar.value = 1.0
+
+func update_slow_mo_bar(ratio: float):
+	slow_mo_bar.value = clamp(ratio, 0.0, 1.0)
+
+func update_music_pill(tier_name: String, bpm: float):
+	music_pill.text = "%s · %d BPM" % [tier_name, int(round(bpm))]
 
 func update_hud(score: int, combo: int, multiplier: int):
 	score_label.text = str(score)
+	if score > _last_score:
+		score_label.scale = Vector2(1.18, 1.18)
+		var tw = create_tween()
+		tw.tween_property(score_label, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_last_score = score
+
 	if combo > 0:
-		combo_label.text = "Combo: " + str(combo) + " (x" + str(multiplier) + ")"
+		combo_label.text = "COMBO %d  (x%d)" % [combo, multiplier]
 		if multiplier >= 5:
 			combo_label.text += " MAX"
-			combo_label.modulate = Color(1.0, 0.84, 0.0) # Gold
+			combo_label.modulate = Color(1.0, 0.85, 0.2)
 		else:
-			combo_label.modulate = Color.WHITE
+			combo_label.modulate = Palette.get_accent()
 	else:
 		combo_label.text = ""
 
-func show_game_over(final_score: int):
+func show_game_over(final_score: int, best_score: int, max_combo: int, is_new_best: bool):
 	hud.hide()
-	final_score_label.text = "FINAL SCORE: " + str(final_score)
+	pause_menu.hide()
+	final_score_label.text = "SCORE: " + str(final_score)
+	game_over_best_label.text = "BEST: %d   •   MAX COMBO: %d" % [best_score, max_combo]
+	new_best_badge.visible = is_new_best
+	new_best_badge.modulate = Color(1.0, 0.85, 0.25)
 	game_over_menu.show()
 
 func update_theme_button(scheme_name: String):
@@ -90,12 +229,97 @@ func update_theme_button(scheme_name: String):
 func _on_play_pressed():
 	main_menu.hide()
 	hud.show()
-	emit_signal("start_game")
+	start_game.emit()
 
 func _on_theme_pressed():
-	emit_signal("change_theme")
+	change_theme.emit()
 
-func _on_retry_pressed():
-	# Reload scene
-	get_tree().paused = false
-	get_tree().reload_current_scene()
+func _on_pause_pressed():
+	pause_menu.show()
+	pause_toggled.emit(true)
+
+func _on_resume_pressed():
+	pause_menu.hide()
+	pause_toggled.emit(false)
+
+func _on_restart_pressed():
+	restart_game.emit()
+
+func _on_main_menu_pressed():
+	main_menu_requested.emit()
+
+func _on_skip_tutorial_pressed():
+	skip_tutorial.emit()
+
+func _on_replay_tutorial_pressed():
+	main_menu.hide()
+	hud.show()
+	replay_tutorial.emit()
+
+func _cache_base_offsets() -> void:
+	var nodes: Array[Control] = [
+		score_label, combo_label, music_pill, message_label, slow_mo_bar,
+		pause_button, skip_tutorial_button, tutorial_banner,
+		title_label, best_score_label,
+		touch_hint_label, legend_label
+	]
+	for node in nodes:
+		if is_instance_valid(node):
+			_base_offsets[node] = Vector2(node.offset_top, node.offset_bottom)
+
+func _apply_safe_area_insets() -> void:
+	var win_size: Vector2 = Vector2(DisplayServer.window_get_size())
+	var vp_size: Vector2 = get_viewport().get_visible_rect().size
+	if win_size.x <= 0.0 or win_size.y <= 0.0 or vp_size.y <= 0.0:
+		apply_safe_area_insets(0.0, 0.0)
+		return
+	var safe: Rect2i = DisplayServer.get_display_safe_area()
+	if safe.size.x <= 0 or safe.size.y <= 0:
+		apply_safe_area_insets(0.0, 0.0)
+		return
+	var scale_y: float = vp_size.y / win_size.y
+	var top_inset: float = clampf(float(safe.position.y) * scale_y, 0.0, 140.0)
+	var bottom_px: float = maxf(0.0, win_size.y - float(safe.position.y + safe.size.y))
+	var bottom_inset: float = clampf(bottom_px * scale_y, 0.0, 140.0)
+	apply_safe_area_insets(top_inset, bottom_inset)
+
+## Shifts top and bottom HUD/menu controls from their base offsets to clear display cutouts and gesture bars.
+func apply_safe_area_insets(top_inset: float, bottom_inset: float) -> void:
+	if _base_offsets.is_empty():
+		_cache_base_offsets()
+	var top_nodes: Array[Control] = [
+		score_label, combo_label, music_pill, message_label, slow_mo_bar,
+		pause_button, skip_tutorial_button, tutorial_banner,
+		title_label, best_score_label
+	]
+	for node in top_nodes:
+		if is_instance_valid(node) and _base_offsets.has(node):
+			var base: Vector2 = _base_offsets[node]
+			node.offset_top = base.x + top_inset
+			node.offset_bottom = base.y + top_inset
+	var bottom_nodes: Array[Control] = [touch_hint_label, legend_label]
+	for node in bottom_nodes:
+		if is_instance_valid(node) and _base_offsets.has(node):
+			var base: Vector2 = _base_offsets[node]
+			node.offset_top = base.x - bottom_inset
+			node.offset_bottom = base.y - bottom_inset
+
+## Shows or hides the pause menu overlay.
+func set_pause_menu_visible(visible_state: bool) -> void:
+	pause_menu.visible = visible_state
+
+## Returns true when the game-over menu is currently visible.
+func is_game_over_visible() -> bool:
+	return game_over_menu.visible
+
+## Returns true when the main menu is currently visible.
+func is_main_menu_visible() -> bool:
+	return main_menu.visible
+
+func _unhandled_input(event: InputEvent) -> void:
+	var is_back_key: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_BACK
+	if is_back_key or event.is_action_pressed("ui_cancel"):
+		var parent := get_parent()
+		if parent and parent.has_method("handle_back_request"):
+			parent.handle_back_request()
+			get_viewport().set_input_as_handled()

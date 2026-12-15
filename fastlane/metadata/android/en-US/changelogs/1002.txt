@@ -1,0 +1,6 @@
+Initial Android release (0.1.0):
+- 3-ring radial color shifting & outer-ring spring rotation
+- Glowing Focus Facet (2x score & overflow heal)
+- 5-tier evolving procedural synthesizer & beat-locked spawning
+- Hybrid 2D/3D Overdrive stage (x3-x5 multipliers)
+- Android touch controls, portrait lock, safe-area HUD, and lifecycle handling

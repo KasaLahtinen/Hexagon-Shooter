@@ -1,0 +1,126 @@
+[gd_scene format=3 uid="uid://c8stage3d0001"]
+
+[ext_resource type="Script" path="res://scripts/stage_3d.gd" id="1_stage3d"]
+
+[sub_resource type="Environment" id="Environment_3d"]
+ambient_light_source = 2
+ambient_light_color = Color(0.14, 0.16, 0.24, 1)
+ambient_light_energy = 0.22
+
+[sub_resource type="SphereMesh" id="SphereMesh_core"]
+radius = 0.34
+height = 0.72
+radial_segments = 6
+rings = 2
+
+[sub_resource type="TorusMesh" id="TorusMesh_core_ring"]
+inner_radius = 0.44
+outer_radius = 0.52
+rings = 24
+ring_segments = 8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_core_ring"]
+albedo_color = Color(0.85, 0.9, 1, 1)
+metallic = 0.85
+roughness = 0.2
+emission_enabled = true
+emission = Color(0.3, 0.6, 1, 1)
+emission_energy_multiplier = 0.45
+
+[sub_resource type="TorusMesh" id="TorusMesh_transition"]
+inner_radius = 0.85
+outer_radius = 1.05
+rings = 32
+ring_segments = 6
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_transition"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.4, 0.9, 1, 0.9)
+
+[node name="Stage3D" type="CanvasLayer"]
+layer = 1
+script = ExtResource("1_stage3d")
+
+[node name="Stage3DTexture" type="TextureRect" parent="."]
+visible = false
+modulate = Color(1, 1, 1, 0)
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="SubViewport" type="SubViewport" parent="."]
+transparent_bg = true
+own_world_3d = true
+msaa_3d = 1
+size = Vector2i(720, 1280)
+render_target_update_mode = 0
+
+[node name="World3D" type="Node3D" parent="SubViewport"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="SubViewport/World3D"]
+environment = SubResource("Environment_3d")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="SubViewport/World3D"]
+transform = Transform3D(0.906308, -0.346189, 0.242404, 0, 0.573576, 0.819152, -0.422618, -0.742404, 0.519837, 0, 6, 4)
+light_energy = 1.05
+
+[node name="RimLight" type="DirectionalLight3D" parent="SubViewport/World3D"]
+transform = Transform3D(-0.707107, 0.40558, -0.579228, 0, 0.819152, 0.573576, 0.707107, 0.40558, -0.579228, 0, 4, -5)
+light_color = Color(0.55, 0.85, 1, 1)
+light_energy = 0.55
+
+[node name="OrbitLight" type="OmniLight3D" parent="SubViewport/World3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.6, 1.45, 0)
+light_color = Color(0.85, 0.92, 1, 1)
+light_energy = 1.35
+omni_range = 6.0
+
+[node name="TransitionRing" type="MeshInstance3D" parent="SubViewport/World3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.15, 0)
+visible = false
+mesh = SubResource("TorusMesh_transition")
+surface_material_override/0 = SubResource("StandardMaterial3D_transition")
+
+[node name="CameraPivot" type="Node3D" parent="SubViewport/World3D"]
+
+[node name="Camera3D" type="Camera3D" parent="SubViewport/World3D/CameraPivot"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, 1, 0, -1, -4.37114e-08, 0, 15.45, 0)
+keep_aspect = 1
+current = true
+fov = 45.0
+
+[node name="ArenaFloor3D" type="Node3D" parent="SubViewport/World3D"]
+
+[node name="Hexagon3D" type="Node3D" parent="SubViewport/World3D"]
+
+[node name="Rings3D" type="Node3D" parent="SubViewport/World3D/Hexagon3D"]
+
+[node name="Ring0" type="Node3D" parent="SubViewport/World3D/Hexagon3D/Rings3D"]
+
+[node name="Ring1" type="Node3D" parent="SubViewport/World3D/Hexagon3D/Rings3D"]
+
+[node name="Ring2" type="Node3D" parent="SubViewport/World3D/Hexagon3D/Rings3D"]
+
+[node name="Core3D" type="Node3D" parent="SubViewport/World3D/Hexagon3D"]
+
+[node name="CrystalMesh" type="MeshInstance3D" parent="SubViewport/World3D/Hexagon3D/Core3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.52, 0)
+mesh = SubResource("SphereMesh_core")
+
+[node name="ContainmentRing" type="MeshInstance3D" parent="SubViewport/World3D/Hexagon3D/Core3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.50, 0)
+mesh = SubResource("TorusMesh_core_ring")
+surface_material_override/0 = SubResource("StandardMaterial3D_core_ring")
+
+[node name="CoreLight" type="OmniLight3D" parent="SubViewport/World3D/Hexagon3D/Core3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
+light_energy = 1.6
+omni_range = 4.5
+
+[node name="Projectiles3D" type="Node3D" parent="SubViewport/World3D"]

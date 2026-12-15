@@ -1,156 +1,122 @@
 # Hexagon Shooter: Game Design Document
 
-**1. Introduction**
+## 1. Introduction
 
-Hexagon Shooter is a fast-paced, skill-based arcade game where players control a rotating hexagon to defend against incoming projectiles of varying colors. The objective is to align the hexagon's faces with the projectiles' colors to destroy them and earn points. Mismatched projectiles damage the hexagon, and the game ends when its core is exposed and hit.
+**Hexagon Shooter** is a fast-paced, beat-synced neon arcade game for mobile and desktop (Godot 4.8 Mobile renderer). Players defend a central core surrounded by three concentric hexagonal armor rings (`Ring0` inner, `Ring1` middle, `Ring2` outer) against incoming projectiles arriving on the musical beat.
 
-**2. Core Gameplay Mechanics**
+## 2. Core Gameplay Mechanics
 
-*   **Hexagon Control:** The player controls a central hexagon with six faces. Rotation is controlled via touch input (swiping or tapping).
-*   **Projectile Spawning:** Projectiles spawn randomly from different directions around the hexagon, following defined patterns.
-*   **Color Matching:** Aligning a hexagon face with a projectile of the same color destroys the projectile and awards points.
-*   **Damage System:** Incorrectly aligned projectiles damage the corresponding hexagon face, reducing its health layers.
-*   **Core Exposure:** When a face's health is depleted, the core behind that face is exposed. The core is a central area within the hexagon that becomes increasingly vulnerable as faces are destroyed.
-*   **Game Over:** The game ends when a projectile hits the exposed core of the hexagon.
-*   **Scoring and Combos:** Consecutive correct hits build up combo bonuses, significantly increasing score multipliers.
+* **Radial Ring Color Shift (Inside → Outside):** Each concentric ring holds one solid palette color. Tapping the center of the arena, swiping vertically, or pressing `Space` / `W` / `Up` shifts all ring colors outward from the core (`Inner → Middle → Outer → Inner`).
+* **Outer-Ring-Only Rotation:** Only the outermost ring (`Ring2`) rotates in snappy, spring-damped `±60°` increments (using unscaled delta so Slow-Mo never makes controls sluggish). Inner rings (`Ring0`, `Ring1`) remain stationary.
+* **Focus / Overdrive Facet:** One facet on `Ring2` carries a glowing HDR rim and chevron (`FocusMarker`). Matching a projectile on the Focus Facet awards **2x base score** (`20 * multiplier`) and **+2 heal** (excess heal overflows to the most-damaged surviving face on any ring). If the Focus Facet is destroyed, Focus automatically promotes to the next surviving `Ring2` face.
+* **5-Shot Interactive Warm-Up & Gentle Onboarding:** First-time runs guide the player through 5 single-shot stages (match outer ring, click/tap center or `Space` to shift outward, shift again, aim the `2×` Focus Facet, and catch on-beat), with a `SKIP` button during warm-up and a `REPLAY TUTORIAL` button on the Main Menu. Early arcade pacing starts at 1 shot per bar (`5.0` beats travel) with a color-conflict fairness guard.
+* **Mobile & Desktop Controls:**
+  * **Mobile Touch (Android):** Tap the center circle (within `outer_radius * 1.18`) to shift rings Inside → Outside; swipe vertically outside the center to shift rings; tap the left or right half to rotate the outer ring `-60°` / `+60°`.
+  * **Desktop:** `A` / `Left` and `D` / `Right` (or **Left-Click** / **Right-Click**) rotate the outer ring `∓60°`; `Space` / `W` / `Up` (or **Middle-Click**) shifts rings Inside → Outside (`F9` toggles a 3D tilt preview).
+* **Multiplier-Driven Color & Pattern Progression:** Combo multipliers (`x1..x5`, aligned with `SynthEngine`'s 5 intensity tiers at combos `0, 3, 7, 13, 21`) progressively unlock enemy variety: `x1` spawns 1 color, `x2` introduces the 2nd color, `x3` unlocks all 3 colors, `x4` unlocks `curve` shots, and `x5` unlocks `homing` seekers.
+* **Beat-Locked Spawns & Patterns:** Projectiles spawn on 16th/quarter subdivisions from `SynthEngine.step_triggered` along 6 canonical sector lanes (`30° + sector * 60°`), with speeds calculated so straight shots reach `Ring2` on-beat. Higher scores introduce curved arcs, homing seekers, and golden power-up stars (`Shield`, `Slow-Mo`, `Color Sync`).
+* **Core Breach:** Destroying faces opens physical gaps into inner rings; a projectile hitting the central `Core` triggers Game Over.
 
-**3. Development Milestones**
+## 3. Visuals & Audio Architecture
 
-*   **Milestone 1: Core Gameplay Mechanics:**
-    *   ~~Implement touch controls for hexagon rotation.~~
-    *   ~~Implement projectile spawning, movement, and collision detection.~~
-    *   ~~Implement a basic scoring system.~~
-*   **Milestone 2: Visual Elements:**
-    *   ~~Implement visual representation of face health (e.g., depleting bars, color changes).~~
-    *   ~~Create distinct visual effects for correct/incorrect projectile interactions (e.g., particle effects, flashes).~~
-    *   ~~Design the game arena's aesthetics (backgrounds, lighting, etc.).~~
-*   **Milestone 3: Dynamic Music System (In-Godot Implementation):**
-    *   ~~Implement dynamic background music using Godot's built-in audio tools (AudioStreamPlayer, Timers).~~
-    *   ~~Implement music changes based on gameplay events (combo streaks, game speed, near-death situations).~~
-*   **Milestone 4: User Interface (UI) Design:**
-    *   ~~Create a clear and informative score display.~~
-    *   ~~Design visual health indicators for each hexagon face.~~
-    *   ~~Design and implement main menu, pause menu, and game over screen.~~
-*   **Milestone 5: Difficulty Balancing & Game Progression:**
-    *   ~~Implement increasing projectile speed and frequency over time.~~
-    *   ~~Introduce more complex projectile patterns as the player progresses (e.g., curves, homing projectiles).~~
-    *   ~~Consider reducing the initial health of hexagon faces as difficulty increases.~~
-*   **Milestone 6: Highscore and Networking:**
-    *   Implement local and global high score tracking.
-    *   Implement server-side validation and security measures to prevent cheating.
-*   **Milestone 7: Polish and Final Touches:**
-    *   Add polished visual effects, animations, and camera transitions.
-    *   Implement sound effects for projectiles, damage, scoring, and UI interactions.
-    *   ~~Consider implementing power-ups (e.g., temporary shield, slow motion, color change).~~
-*   **Milestone 8: Playtesting & Quality Assurance:**
-    *   Conduct thorough testing for bugs and performance issues.
-    *   Adjust difficulty based on player feedback.
+* **Hybrid 2D ↔ 3D `SubViewport` Stage (`scenes/stage_3d.tscn`, `scripts/stage_3d.gd`):** All `Area2D` hitbox math stays strictly in 2D. At `x1–x2`, the 3D `SubViewport` sleeps (`UPDATE_DISABLED`, zero 3D GPU cost). At `x3–x5`, it triggers a **2D ↔ 3D transformation light wave** (`TransitionRing`, `CoreLight` surge, 2D bloom flash, and `SynthEngine.play_dimension_shift_sfx()`), crossfades seamlessly, and tilts into **Tactical Arcade Tilt** (`14°` → `20°` → `25°` pitch + gentle beat sway) with stepped metallic 3D rings lit by an orbiting specular `OrbitLight`, a floating crystal core, bevel-shaded SVG `Sprite3D` projectiles (`assets/projectile_3d_bevel.gdshader`), and 3D floor rails.
+* **Hi-Res Theme Backdrops & Vectorized `.svg` Sprites:** Theme backdrops (`assets/textures/bg_*.png`, dimmed during gameplay with a dark center vignette for contrast) and `app_icon.png` are paired with `potrace`-vectorized `.svg` projectile/powerup sprites (`assets/vectors/proj_*.svg`, traced from `assets/sources/proj_*.png`) for scalable, low-footprint mobile assets.
+* **Procedural Beat-Reactive Arena (`scripts/arena_bg.gd`):** Renders a themed radial vignette, 6 sector spawn-lane rails with per-spawn flashes, pulsing hexagonal radar rings, and expanding shockwaves.
+* **5-Tier Evolving Procedural Synth (`scripts/global/synth_engine.gd`):** Sample-accurate 64-step (4-bar `Am → F → C → G`) sequencer with a 32-voice DSP pool, 1-pole LP/HP filters, stereo panning, and soft-clip saturation. Evolves across 5 intensity tiers (`PULSE` 118 BPM → `GROOVE` → `DRIVE` → `SURGE` → `OVERDRIVE` 150+ BPM) with harmonized chord-aware SFX and a core-danger tension layer.
 
-**4. Technical Specifications**
-
-*   **Engine:** Godot Engine (latest stable version)
-*   **Programming Language:** GDScript
-*   **Audio/Visual Assets:** Custom-designed assets.
-*   **Music Generation:** Procedural music generated within Godot using AudioStreamPlayer, Timers, and potentially simple algorithms with AudioStreamGenerator.
-*   **Networking:** Secure online high score tracking using HTTPS and server-side validation.
-
-**5. Gameplay Details**
-
-*   **Hexagon Face and Layer Mechanics:** Each face has multiple health layers, represented visually. A hit removes a layer; when all layers are gone, the core is exposed. *(Update: The finalized game will use multiple concentric layers of faces around the core, similar to Breakout in a hexagon arrangement. Projectiles must penetrate outer layers to reach inner layers.)*
-*   **Projectile Behavior:**
-    *   Projectiles spawn randomly from different directions.
-    *   Projectile patterns:
-        *   Straight lines (varying speeds).
-        *   Curves (varying curvature).
-        *   Homing projectiles (tracking the hexagon).
-    *   Projectile speed and frequency increase with game progression.
-*   **Losing Condition:** A projectile hitting the exposed core results in game over.
-*   **Scoring and Combo Bonuses:** Consecutive correct hits increase a combo multiplier, awarding more points. The multiplier resets upon a missed hit.
-
-**6. Project Structure and Implementation Details**
-
-This section details the project's structure within Godot and the implementation details of key game mechanics.
-
-**6.1 Project File Structure (Godot's File System)**
+## 4. Project Structure
 
 ```
-HexagonShooter/
+Hexagon-Shooter/
 ├── scenes/
-│   ├── main_scene.tscn        # Main game scene
-│   ├── hexagon.tscn           # Hexagon player scene
-│   ├── face.tscn              # Face scene
-│   ├── projectile.tscn        # Projectile scene
-│   └── ui.tscn                # User interface CanvasLayer (HUD, Menus)
+│   ├── main_scene.tscn        # WorldEnvironment (HDR 2D), Camera2D, ArenaBackground, Hexagon, Projectiles, Effects, UI
+│   ├── hexagon.tscn           # Rings (Ring0, Ring1, Ring2) + Core Area2D
+│   ├── face.tscn              # Area2D facet with unique ShaderMaterial & FocusMarker Line2D
+│   ├── projectile.tscn        # Area2D projectile with procedural Line2D comet trail
+│   └── ui.tscn                # Neon glass HUD, MainMenu, PauseMenu, GameOverMenu
 ├── scripts/
-│   ├── main_scene.gd        # Script for the main game logic
-│   ├── hexagon.gd           # Script for hexagon controls and procedural generation
-│   ├── face.gd              # Script for face health, healing, and damage
-│   ├── projectile.gd        # Script for projectile behavior
-│   ├── ui.gd                # Script for UI elements and game state
-│   └── global/              # Autoload scripts
-│       ├── palette.gd       # Theme configuration and palette swapping
-│       └── synth_engine.gd  # Procedural audio synthesis (Milestone 3)
-├── resources/               # Godot resources defining projectile types
+│   ├── main_scene.gd          # Beat-locked spawning, pooled CPUParticles2D, Slow-Mo, camera trauma, highscore
+│   ├── hexagon.gd             # Ring generation, Inside->Outside shift, outer-ring spring rotation, Focus promotion
+│   ├── face.gd                # Match/mismatch, double-hit guard, Focus 2x & overflow heal
+│   ├── projectile.gd          # Beat-locked velocity, curve/homing steering, Line2D trail
+│   ├── arena_bg.gd            # Procedural neon backdrop, lane flashes, radar rings, shockwaves
+│   ├── ui.gd                  # Neon glass styling, score pop, music pill, Slow-Mo bar, touch hints
+│   ├── palette.gd             # Theme palettes (Cyberpunk, Synthwave, Pastel) with bg/accent tints
+│   └── global/
+│       └── synth_engine.gd    # 32-voice DSP synth, 4-bar 5-tier sequencer, beat/step/tier signals
 ├── assets/
-│   └── face_shader.gdshader # Procedural glass/noise ShaderMaterial
-└── project.godot            # Godot project file
+│   ├── face_shader.gdshader   # Local-UV neon glass & Focus rim shader
+│   └── projectile_shader.gdshader # White-hot core + HDR neon edge shader
+├── tests/
+│   └── verify_game.gd         # Automated headless verification suite (104 assertions)
+├── fastlane/metadata/android/ # F-Droid store metadata & changelogs
+├── scripts/dev/
+│   └── export_android.sh      # Clean staging APK export script (strips editor-only addons)
+├── export_presets.cfg         # Android Debug, Release arm64-v8a / armeabi-v7a, Linux presets
+├── LICENSE                    # MIT License
+└── project.godot            # 720x1280 portrait mobile config, HDR 2D, GLES3 fallback, Back/lifecycle handling
 ```
 
-**6.2 Core Nodes and Scene Structure**
+## 5. Verification
 
-*   **`main_scene.tscn` (Main Game Scene):**
-    *   `Node2D` (Root)
-        *   `Camera2D`
-        *   `Hexagon` (Instance of the hexagon scene)
-        *   `Projectiles` (Node2D parent for dynamic projectile spawning)
-        *   `UI` (CanvasLayer for UI elements, process mode: Always)
-        *   `ProjectileTimer` (For spawning projectiles)
+Run the automated headless verification suite and boot check:
 
-*   **`hexagon.tscn` (Hexagon Scene):**
-    *   `Node2D` (Root)
-        *   `Faces` (Node2D Parent for procedurally generated face concentric layers)
-        *   `Core` (Area2D for detecting hits on the exposed center)
-            *   `CollisionShape2D` (Static CircleShape2D)
+```bash
+godot --headless --path . --script res://tests/verify_game.gd
+godot --headless --path . --quit-after 60
+```
 
-*   **`face.tscn` (Face Scene):**
-    *   `Area2D` (Root)
-        *   `Polygon2D` (Procedural shape with ShaderMaterial attached)
-        *   `CollisionPolygon2D`
+## 6. Android Build, AVD & Live Device Debugging
 
-*   **`projectile.tscn` (Projectile Scene):**
-    *   `Area2D` (Root)
-        *   `CollisionShape2D`
-        *   `Polygon2D` (Procedural diamond shape with ShaderMaterial)
-        *   `Trail` (GPUParticles2D for light trails)
+* **Package ID:** `eu.nekrodomos.hexagonshooter` · **License:** MIT · **Permissions:** None
+* **Rendering:** Vulkan `mobile` (`hdr_2d=true`) with automatic OpenGL ES 3.0 fallback (`fallback_to_opengl3=true`)
+* **Mobile Lifecycle:** Portrait orientation lock, display cutout / gesture-bar safe-area HUD padding, automatic pause + `SynthEngine` suspension when backgrounded, and Android Back (`KEY_BACK` / `ui_cancel` / `NOTIFICATION_WM_GO_BACK_REQUEST`) navigation.
 
-*   **`ui.tscn` (UI Scene):**
-    *   `CanvasLayer` (Root)
-        *   `HUD` (Score and Combo tracking during gameplay)
-        *   `MainMenu` (Play and Theme buttons)
-        *   `GameOverMenu` (Final score and Retry button)
+### Exporting APKs Locally
 
-**6.3 Key Scripts and Their Responsibilities:**
+Requires Godot `4.8.stable` export templates (`~/.local/share/godot/export_templates/4.8.stable/`) and Android SDK (`build-tools/36.1.0`, `platforms/android-36`, `cmdline-tools/latest`):
 
-*   **`main_scene.gd`:** Coordinates signal routing between UI and Hexagon, instantiates projectiles, and handles combo multipliers.
-*   **`hexagon.gd`:** Procedurally generates layers of `face.tscn` instances in rings. Handles touch input rotation (`InputEventScreenTouch`), global color updating when the palette changes, and detecting hits on the static central `Core` area.
-*   **`face.gd`:** Manages the health of the individual face segment. Triggers damage flashes, additive blend particles, and emits signals for matches, mismatches, or destruction. Also handles the healing loop when a damaged face blocks a matching color.
-*   **`projectile.gd`:** Uses `ProjectileData` resources to move toward the `global_position` of its assigned target. Updates its `Polygon2D` color and `Trail` particle color dynamically.
-*   **`ui.gd`:** Manages state pausing (`get_tree().paused`), updates HUD elements, and controls menu visibility.
-*   **`palette.gd`:** Global static class (`class_name Palette`) holding dictionaries of Color themes (Synthwave, Cyberpunk, Pastel).
-*   **`synth_engine.gd` (Autoload):** Procedural audio system generating soundwaves and music based on the object-pooling pattern.
+```bash
+./scripts/dev/export_android.sh debug          # x86_64 + arm64-v8a -> build/android/hexagon-shooter-debug.apk
+./scripts/dev/export_android.sh release-arm64  # arm64-v8a split  -> build/android/hexagon-shooter-arm64-v8a.apk
+./scripts/dev/export_android.sh release-armv7  # armeabi-v7a split -> build/android/hexagon-shooter-armeabi-v7a.apk
+```
 
-**6.4 Core Implementation Details**
+### Android Virtual Device (AVD) + Device Hub
 
-*   **Core Collision:** The `hexagon.tscn` contains an `Area2D` named "Core Area" with a ~~`CollisionPolygon2D`~~ static `CircleShape2D`. This represents the core's collision area. Initially, this polygon covers the central part of the hexagon.
-*   **Face Destruction and Core Expansion:** When a face's health reaches zero (handled in the `face.gd` script), the following happens:
-    1.  The `face.gd` script ~~notifies the parent `hexagon.gd` script~~ emits a `face_destroyed` signal to notify the parent `hexagon.gd` script about the face's destruction.
-    2.  The `hexagon.gd` script marks the face as destroyed ~~and calls a function to update the core's collision shape.~~
-    3.  ~~The `update_core_collision_shape()` function in `hexagon.gd` dynamically modifies the `CollisionPolygon2D` of the "Core Area" to include the area previously covered by the destroyed face. This effectively expands the core's collision area. This can be done by transforming the points of the face's collision polygon to the hexagon's local space and adding them to the core's polygon. Duplicate points should be removed to avoid issues.~~
-    *(Update: Dynamic core expansion has been scrapped. The core utilizes a static `CircleShape2D` in the center. This naturally supports the layered "Breakout-style" faces, allowing projectiles to physically travel through gaps in the outer layers to reach inner layers, only triggering Game Over when the true center is struck.)*
-*   **Game Over Logic:** The `body_entered` signal of the "Core Area" `Area2D` is connected to a function in `hexagon.gd`. This function checks if the colliding body is a projectile. If it is, it emits the `game_over` signal (listened to by `main_scene.gd` to pause the tree) and the game over logic is executed (e.g., displaying the game over screen, resetting the game).
+```bash
+android --sdk=~/Android/Sdk emulator start medium_phone
+android --sdk=~/Android/Sdk install --device emulator-5554 --apks build/android/hexagon-shooter-debug.apk
+adb -s emulator-5554 shell monkey -p eu.nekrodomos.hexagonshooter -c android.intent.category.LAUNCHER 1
+adb -s emulator-5554 logcat -s godot:* AndroidRuntime:E
+```
 
-**7. Open Issues and Future Considerations**
+Open the **Android Device Hub** pane in Antigravity and click **Mirror** on `medium_phone` (`emulator-5554`) for live video & touch playtesting.
 
-*   **Power-Up Design:** Specific power-up mechanics need further design.
-*   **UI/UX Refinement:** More detailed UI mockups should be created.
-*   **Procedural Music Algorithms:** The precise algorithms for procedural music generation need to be finalized.
+### Physical Android Device (USB & Wireless ADB)
+
+1. **USB:** Enable *Developer options → USB debugging* on your phone, plug in via USB, accept the RSA prompt, then run:
+   ```bash
+   adb devices
+   android --sdk=~/Android/Sdk install --device <SERIAL> --apks build/android/hexagon-shooter-debug.apk
+   adb -s <SERIAL> logcat -s godot:* AndroidRuntime:E
+   ```
+2. **Wireless Debugging (Android 11+):** Enable *Wireless debugging*, pair once, then connect:
+   ```bash
+   adb pair <PHONE_IP>:<PAIR_PORT>
+   adb connect <PHONE_IP>:<CONNECT_PORT>
+   android --sdk=~/Android/Sdk install --device <PHONE_IP>:<CONNECT_PORT> --apks build/android/hexagon-shooter-debug.apk
+   ```
+
+## 7. CI/CD & Self-Hosted F-Droid Repository (`fdroid.nekrodomos.eu`)
+
+* **CI (`.github/workflows/ci.yml`):** Runs on every push to `main` and pull request: strips editor-only `addons/godot_ai`, runs `verify_game.gd` + `--quit-after 60`, exports `Android Debug`, verifies zero Android permissions, and uploads the APK artifact.
+* **Release (`.github/workflows/release.yml`):** Runs on SemVer tags (`v*.*.*`):
+  * Computes `versionName` (`M.m.p`) and ABI-offset `versionCode` (`M*100000 + m*1000 + p*10 + abi`, where `armeabi-v7a = 1`, `arm64-v8a = 2`) via `scripts/dev/semver_version.py`.
+  * Exports signed split APKs (`arm64-v8a`, `armeabi-v7a`) and `hexagon-shooter-<ver>-linux-x86_64.tar.gz` via `scripts/dev/export_linux.sh`, verifies signatures (`apksigner verify`) and zero permissions, generates `SHA256SUMS.txt`, and publishes a GitHub Release.
+  * Dispatches `publish-apk` to `KasaLahtinen/fdroid-repo` (scaffolded at `../fdroid-repo`), which updates `repo/index-v2.json`, syncs `fastlane/metadata/android/`, renders `index.html`, and deploys `gh-pages` for `https://fdroid.nekrodomos.eu/repo`.
+* **Keystore Generation (run once outside git):**
+  ```bash
+  ./scripts/dev/generate_keystores.sh
+  ```
+  This creates `hexagon-shooter-release.jks` and `fdroid-repo-signing.jks` under `~/.local/share/nekrodomos-keystores/` (`0600`) and prints the exact `gh secret set` commands.

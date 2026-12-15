@@ -1,150 +1,451 @@
 extends Node
 
-var player: AudioStreamPlayer
-var playback: AudioStreamGeneratorPlayback
-var sample_hz: float = 44100.0
+## Procedural 4-bar evolving rhythm & SFX synthesizer.
+## Runs a sample-accurate 16th-note sequencer with a 32-voice DSP pool,
+## 1-pole resonant/low-pass filtering, stereo panning, and soft-clipping.
+
+signal step_triggered(step_in_phrase: int, step_in_bar: int, bar_index: int)
+signal beat_triggered(beat_in_bar: int, bar_index: int)
+signal tier_changed(new_tier: int, tier_name: String)
+
+const POOL_SIZE: int = 32
+const SAMPLE_HZ: float = 44100.0
+const STEPS_PER_BAR: int = 16
+const BARS_PER_PHRASE: int = 4
+const STEPS_PER_PHRASE: int = 64
+
+const TIER_NAMES: Array[String] = ["PULSE", "GROOVE", "DRIVE", "SURGE", "OVERDRIVE"]
+
+# Am -> F -> C -> G progression
+const BAR_BASS_HZ: Array[float] = [55.0, 43.65, 65.41, 49.00]
+const BAR_CHORDS_HZ: Array = [
+	[220.0, 261.63, 329.63, 392.0],   # Am7
+	[174.61, 220.0, 261.63, 329.63],  # Fmaj7
+	[261.63, 329.63, 392.0, 493.88],  # Cmaj7
+	[196.0, 246.94, 293.66, 392.0]    # G6
+]
+const ARP_PATTERN: Array[int] = [0, 1, 2, 3, 2, 1, 3, 0]
 
 class Voice:
 	var active: bool = false
-	var type: int = 0 # 0: Square, 1: Noise, 2: Sine
+	var type: int = 0 # 0: Square, 1: Noise, 2: Sine, 3: Saw, 4: Triangle
 	var phase: float = 0.0
 	var freq: float = 440.0
-	var freq_slide: float = 0.0
+	var freq_slide_mul: float = 1.0
 	var amp: float = 0.0
-	var amp_decay: float = 0.0
+	var amp_decay_mul: float = 0.999
+	var cutoff: float = 1.0
+	var lp_state: float = 0.0
+	var hp_mode: bool = false
+	var pan: float = 0.0 # -1.0 left .. 1.0 right
 
+var player: AudioStreamPlayer
+var playback: AudioStreamGeneratorPlayback
 var voices: Array[Voice] = []
-const POOL_SIZE = 24
 
-# Sequencer Variables
-var samples_per_step: int = int((60.0 / 120.0) / 4.0 * 44100.0) # 16th notes at 120 BPM
+# Sequencer & Musical State
+var current_bpm: float = 112.0
+var target_bpm: float = 112.0
+var samples_per_step: int = int((60.0 / 112.0) / 4.0 * SAMPLE_HZ)
 var sample_counter: int = 0
-var current_step: int = 0
+var current_step: int = 0 # 0..63
 var combo_level: int = 0
+var intensity_tier: int = 0
+var core_danger: bool = false
+var slow_mo_active: bool = false
+var menu_mode: bool = true
+var audio_suspended: bool = false
 
-func set_combo(combo: int):
-	combo_level = combo
-	var new_bpm = 120.0 + min(combo * 2.0, 60.0) # Speeds up to max 180 BPM
-	samples_per_step = int((60.0 / new_bpm) / 4.0 * sample_hz)
+# Master filter state
+var master_cutoff: float = 0.18
+var target_master_cutoff: float = 0.18
+var master_lp_l: float = 0.0
+var master_lp_r: float = 0.0
+
+# Queued step notifications emitted safely in _process
+var _pending_steps: Array[int] = []
 
 func _ready():
-	process_mode = Node.PROCESS_MODE_ALWAYS # Keep playing when paused
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	for i in range(POOL_SIZE):
 		voices.append(Voice.new())
-		
+
 	player = AudioStreamPlayer.new()
 	add_child(player)
-	
+
 	var stream = AudioStreamGenerator.new()
-	stream.mix_rate = sample_hz
-	stream.buffer_length = 0.1 # short buffer for low latency
+	stream.mix_rate = SAMPLE_HZ
+	stream.buffer_length = 0.08
 	player.stream = stream
 	player.play()
-	
 	playback = player.get_stream_playback()
+	_recompute_musical_targets()
 
-func _process(_delta):
+func _process(delta: float):
+	if audio_suspended:
+		return
+	# Smooth BPM & master filter transitions
+	current_bpm = lerp(current_bpm, target_bpm, min(1.0, delta * 5.0))
+	master_cutoff = lerp(master_cutoff, target_master_cutoff, min(1.0, delta * 6.0))
+	samples_per_step = max(512, int((60.0 / current_bpm) / 4.0 * SAMPLE_HZ))
+
 	_fill_buffer()
 
+	if not _pending_steps.is_empty():
+		for step_idx in _pending_steps:
+			var step_in_bar = step_idx % STEPS_PER_BAR
+			var bar_idx = floori(float(step_idx) / float(STEPS_PER_BAR)) % BARS_PER_PHRASE
+			step_triggered.emit(step_idx, step_in_bar, bar_idx)
+			if step_in_bar % 4 == 0:
+				beat_triggered.emit(floori(float(step_in_bar) / 4.0), bar_idx)
+		_pending_steps.clear()
+
 func _fill_buffer():
-	if not playback: return
+	if not playback:
+		return
 	var frames_available = playback.get_frames_available()
-	if frames_available <= 0: return
-	
+	if frames_available <= 0:
+		return
+
 	for i in range(frames_available):
-		# Sequencer logic per sample for perfect timing
 		sample_counter += 1
 		if sample_counter >= samples_per_step:
 			sample_counter -= samples_per_step
 			_play_step(current_step)
-			current_step = (current_step + 1) % 16
-			
-		var sample = 0.0
-		
+			_pending_steps.append(current_step)
+			current_step = (current_step + 1) % STEPS_PER_PHRASE
+
+		var mix_l: float = 0.0
+		var mix_r: float = 0.0
+
 		for v in voices:
-			if not v.active: continue
-			
-			v.freq = max(10.0, v.freq - v.freq_slide) # slide frequency down
-			v.amp -= v.amp_decay   # decay amplitude
-			
-			if v.amp <= 0.0:
+			if not v.active:
+				continue
+
+			v.freq = max(18.0, v.freq * v.freq_slide_mul)
+			v.amp *= v.amp_decay_mul
+			if v.amp < 0.001:
 				v.active = false
 				continue
-				
-			var inc = v.freq / sample_hz
-			v.phase += inc
-			if v.phase > 1.0:
-				v.phase -= 1.0
-				
-			var val = 0.0
-			if v.type == 0: # Square
-				val = 1.0 if v.phase < 0.5 else -1.0
-			elif v.type == 1: # Noise
-				val = randf() * 2.0 - 1.0
-			elif v.type == 2: # Sine
-				val = sin(v.phase * TAU)
-				
-			sample += val * v.amp
-			
-		# Hard limit to avoid clipping
-		sample = clamp(sample, -1.0, 1.0)
-		playback.push_frame(Vector2(sample, sample))
 
-func _trigger_voice(v_type: int, v_freq: float, v_slide: float, v_amp: float, v_decay: float):
+			v.phase += v.freq / SAMPLE_HZ
+			if v.phase >= 1.0:
+				v.phase -= 1.0
+
+			var raw: float = 0.0
+			match v.type:
+				0: # Square
+					raw = 1.0 if v.phase < 0.5 else -1.0
+				1: # Noise
+					raw = randf() * 2.0 - 1.0
+				2: # Sine
+					raw = sin(v.phase * TAU)
+				3: # Saw
+					raw = (v.phase * 2.0) - 1.0
+				4: # Triangle
+					raw = 1.0 - abs(v.phase * 4.0 - 2.0)
+
+			# 1-pole LP / HP filter per voice
+			v.lp_state += v.cutoff * (raw - v.lp_state)
+			var filtered: float = (raw - v.lp_state) if v.hp_mode else v.lp_state
+			var out: float = filtered * v.amp
+
+			var pan_r: float = clamp((v.pan + 1.0) * 0.5, 0.0, 1.0)
+			var pan_l: float = 1.0 - pan_r
+			mix_l += out * (0.5 + pan_l * 0.5)
+			mix_r += out * (0.5 + pan_r * 0.5)
+
+		# Master 1-pole low-pass filter
+		master_lp_l += master_cutoff * (mix_l - master_lp_l)
+		master_lp_r += master_cutoff * (mix_r - master_lp_r)
+
+		# Soft-clip saturation
+		var out_l: float = (master_lp_l * 1.15) / (1.0 + abs(master_lp_l * 1.15))
+		var out_r: float = (master_lp_r * 1.15) / (1.0 + abs(master_lp_r * 1.15))
+		playback.push_frame(Vector2(out_l, out_r))
+
+## Advances the sequencer by `steps` 16th-note steps (useful for deterministic testing).
+func step_sequencer_for_test(steps: int) -> Array[Vector2]:
+	var outputs: Array[Vector2] = []
+	for s in range(steps):
+		_play_step(current_step)
+		var step_in_bar = current_step % STEPS_PER_BAR
+		var bar_idx = floori(float(current_step) / float(STEPS_PER_BAR)) % BARS_PER_PHRASE
+		step_triggered.emit(current_step, step_in_bar, bar_idx)
+		if step_in_bar % 4 == 0:
+			beat_triggered.emit(floori(float(step_in_bar) / 4.0), bar_idx)
+		current_step = (current_step + 1) % STEPS_PER_PHRASE
+
+		# Synthesize 1 sample frame from active voices to verify DSP bounds
+		var mix_l: float = 0.0
+		var mix_r: float = 0.0
+		for v in voices:
+			if not v.active:
+				continue
+			v.phase = fmod(v.phase + v.freq / SAMPLE_HZ, 1.0)
+			var raw: float = sin(v.phase * TAU) if v.type == 2 else (v.phase * 2.0 - 1.0)
+			v.lp_state += v.cutoff * (raw - v.lp_state)
+			var out: float = v.lp_state * v.amp
+			mix_l += out
+			mix_r += out
+		var out_l: float = mix_l / (1.0 + abs(mix_l))
+		var out_r: float = mix_r / (1.0 + abs(mix_r))
+		outputs.append(Vector2(out_l, out_r))
+	return outputs
+
+func set_combo(combo: int):
+	combo_level = max(0, combo)
+	_recompute_musical_targets()
+
+func set_danger(is_danger: bool):
+	core_danger = is_danger
+	_recompute_musical_targets()
+
+func set_slow_mo(active: bool):
+	slow_mo_active = active
+	_recompute_musical_targets()
+
+func set_menu_mode(in_menu: bool):
+	menu_mode = in_menu
+	_recompute_musical_targets()
+
+func reset_run():
+	combo_level = 0
+	core_danger = false
+	slow_mo_active = false
+	menu_mode = false
+	current_step = 0
+	sample_counter = 0
+	_recompute_musical_targets()
+	current_bpm = target_bpm
+
+func _recompute_musical_targets():
+	var old_tier = intensity_tier
+	if combo_level >= 21:
+		intensity_tier = 4
+	elif combo_level >= 13:
+		intensity_tier = 3
+	elif combo_level >= 7:
+		intensity_tier = 2
+	elif combo_level >= 3:
+		intensity_tier = 1
+	else:
+		intensity_tier = 0
+
+	if menu_mode:
+		target_bpm = 112.0
+		target_master_cutoff = 0.18
+	else:
+		var tier_bpms: Array[float] = [118.0, 124.0, 132.0, 140.0, 150.0]
+		var extra_bpm: float = min(float(max(0, combo_level - 21)) * 0.4, 4.0) if intensity_tier == 4 else 0.0
+		target_bpm = tier_bpms[intensity_tier] + extra_bpm
+		if slow_mo_active:
+			target_bpm *= 0.72
+			target_master_cutoff = 0.25
+		else:
+			var tier_cutoffs: Array[float] = [0.58, 0.70, 0.82, 0.92, 0.98]
+			target_master_cutoff = tier_cutoffs[intensity_tier]
+
+	if intensity_tier != old_tier and not menu_mode:
+		tier_changed.emit(intensity_tier, TIER_NAMES[intensity_tier])
+
+func get_bpm() -> float:
+	return current_bpm
+
+func get_beat_duration() -> float:
+	return 60.0 / max(1.0, current_bpm)
+
+## Returns normalized progress (0.0 .. 1.0) within the current quarter-note beat.
+func get_beat_phase() -> float:
+	var step_in_beat: int = current_step % 4
+	var step_frac: float = clamp(float(sample_counter) / float(max(1, samples_per_step)), 0.0, 1.0)
+	return clamp((float(step_in_beat) + step_frac) / 4.0, 0.0, 1.0)
+
+## Returns a sharp beat-kick envelope (1.0 on downbeat, decaying quickly to 0.0).
+func get_beat_pulse() -> float:
+	var phase: float = get_beat_phase()
+	return pow(1.0 - phase, 3.0)
+
+func get_intensity_tier() -> int:
+	return intensity_tier
+
+func get_tier_name() -> String:
+	return TIER_NAMES[intensity_tier]
+
+func _trigger_voice(
+		v_type: int,
+		v_freq: float,
+		v_slide_mul: float,
+		v_amp: float,
+		v_decay_mul: float,
+		v_cutoff: float = 1.0,
+		v_hp: bool = false,
+		v_pan: float = 0.0
+	):
+	var fallback: Voice = voices[0]
 	for v in voices:
 		if not v.active:
-			v.active = true
-			v.type = v_type
-			v.freq = v_freq
-			v.freq_slide = v_slide
-			v.amp = v_amp
-			v.amp_decay = v_decay
-			v.phase = 0.0
+			_assign_voice(v, v_type, v_freq, v_slide_mul, v_amp, v_decay_mul, v_cutoff, v_hp, v_pan)
 			return
+		if v.amp < fallback.amp:
+			fallback = v
+	# Steal quietest voice if pool is saturated
+	_assign_voice(fallback, v_type, v_freq, v_slide_mul, v_amp, v_decay_mul, v_cutoff, v_hp, v_pan)
 
-func play_match_sfx():
-	# A minor pentatonic scale frequencies
-	var pentatonic = [440.0, 523.25, 587.33, 659.25, 783.99, 880.0, 1046.50]
-	var idx = combo_level % pentatonic.size()
-	var base_freq = pentatonic[idx]
-	
-	# Play a pleasant harmony (Sine wave for a glassy bell sound)
-	_trigger_voice(2, base_freq, 0.0, 0.2, 0.00003)
-	_trigger_voice(2, base_freq * 1.5, 0.0, 0.1, 0.00004) # Perfect fifth
-
-func play_damage_sfx():
-	# A sharp, percussive retro "zap" that doesn't muddy the mix
-	_trigger_voice(1, 0.0, 0.0, 0.25, 0.0001) # Short, punchy noise burst
-	_trigger_voice(0, 220.0, 0.1, 0.25, 0.0001) # Rapidly descending square wave (A3 down)
+func _assign_voice(
+		v: Voice,
+		v_type: int,
+		v_freq: float,
+		v_slide_mul: float,
+		v_amp: float,
+		v_decay_mul: float,
+		v_cutoff: float,
+		v_hp: bool,
+		v_pan: float
+	):
+	v.active = true
+	v.type = v_type
+	v.freq = v_freq
+	v.freq_slide_mul = v_slide_mul
+	v.amp = v_amp
+	v.amp_decay_mul = v_decay_mul
+	v.cutoff = clamp(v_cutoff, 0.02, 1.0)
+	v.lp_state = 0.0
+	v.hp_mode = v_hp
+	v.pan = clamp(v_pan, -1.0, 1.0)
+	v.phase = 0.0
 
 func _play_step(step: int):
-	# Kick on every beat
-	if step % 4 == 0:
-		_play_kick()
-	
-	# Hats layer
-	if combo_level >= 2:
-		if step % 4 == 2:
-			_play_hat() # 8th offbeat syncopation (classic house hat)
-		if combo_level >= 5 and step % 2 == 1:
-			_play_hat() # frantic 16th note hats
-	
-	# Bass layer
-	var bass_notes = [55.0, 55.0, 65.4, 55.0, 73.4, 73.4, 65.4, 65.4]
-	var note_idx = int(step * 0.5) % 8
-	
-	if combo_level >= 1:
-		if step % 2 == 0: # 8th notes driving bass
-			_play_bass(bass_notes[note_idx])
+	var step_in_bar: int = step % STEPS_PER_BAR
+	var bar_idx: int = floori(float(step) / float(STEPS_PER_BAR)) % BARS_PER_PHRASE
+	var bass_hz: float = BAR_BASS_HZ[bar_idx]
+	var chord: Array = BAR_CHORDS_HZ[bar_idx]
+
+	if menu_mode:
+		if step_in_bar == 0 or step_in_bar == 8:
+			_play_kick(0.32)
+		if step_in_bar == 0:
+			_trigger_voice(4, bass_hz * 2.0, 1.0, 0.11, 0.99975, 0.16, false, -0.15)
+			_trigger_voice(2, chord[1], 1.0, 0.07, 0.99982, 0.25, false, 0.15)
+		return
+
+	# 1. Kick on every quarter-note beat
+	if step_in_bar % 4 == 0:
+		_play_kick(0.55 if intensity_tier >= 2 else 0.48)
+
+	# 2. Snare / Clap (Tier 1+) + 4-bar turnaround fill on steps 60..63 (Tier 3+)
+	if intensity_tier >= 1 and (step_in_bar == 4 or step_in_bar == 12):
+		_play_snare(0.24)
+	if intensity_tier >= 3 and step >= 60:
+		_play_snare(0.20 + float(step - 60) * 0.04)
+
+	# 3. Hi-hats
+	if intensity_tier >= 1 and step_in_bar % 4 == 2:
+		_play_hat(0.14, 0.25)
+	if intensity_tier >= 2 and step_in_bar % 2 == 1:
+		_play_hat(0.09, -0.25)
+	if intensity_tier >= 4 and step_in_bar % 2 == 0:
+		_play_hat(0.07, 0.45)
+
+	# 4. Evolving Bassline
+	if intensity_tier == 0:
+		if step_in_bar % 4 == 0:
+			_play_bass(bass_hz, 0.20, 0.35)
+		elif step_in_bar == 14:
+			_play_bass(bass_hz * 1.5, 0.14, 0.40)
+	elif intensity_tier <= 2:
+		if step_in_bar % 2 == 0:
+			var oct_mul: float = 2.0 if (step_in_bar % 4 == 2) else 1.0
+			_play_bass(bass_hz * oct_mul, 0.18, 0.45)
 	else:
-		if step % 4 == 0: # Sparse quarter note bass for combo 0
-			_play_bass(bass_notes[note_idx])
+		# Driving 16th/8th octave bass for Surge & Overdrive
+		var oct_mul2: float = 2.0 if (step_in_bar % 4 == 2 or step_in_bar % 4 == 3) else 1.0
+		if step_in_bar % 2 == 0 or step_in_bar == 15:
+			_play_bass(bass_hz * oct_mul2, 0.20, 0.58)
 
-func _play_kick():
-	_trigger_voice(2, 150.0, 0.02, 0.5, 0.00008) # Quick sine drop
+	# 5. Chord-tracking Arpeggio (Tier 2+)
+	if intensity_tier >= 2 and step_in_bar % 2 == 0:
+		var arp_idx: int = ARP_PATTERN[floori(float(step_in_bar) / 2.0) % ARP_PATTERN.size()]
+		var arp_freq: float = float(chord[arp_idx])
+		var pan_pos: float = -0.35 if (step_in_bar % 4 == 0) else 0.35
+		_trigger_voice(4, arp_freq, 1.0, 0.11, 0.9992, 0.42, false, pan_pos)
 
-func _play_hat():
-	_trigger_voice(1, 0.0, 0.0, 0.15, 0.0002) # Short percussive noise
+	# 6. Upper Melodic Lead (Tier 3+)
+	if intensity_tier >= 3 and (step_in_bar == 0 or step_in_bar == 3 or step_in_bar == 6 or step_in_bar == 10 or step_in_bar == 14):
+		var lead_idx: int = (step_in_bar + bar_idx) % chord.size()
+		var lead_freq: float = float(chord[lead_idx]) * 2.0
+		_trigger_voice(3, lead_freq, 1.0, 0.08, 0.99935, 0.38, false, 0.2)
 
-func _play_bass(freq: float):
-	_trigger_voice(0, freq, 0.0, 0.08, 0.00002) # Smooth square sub
+	# 7. Overdrive Downbeat Stabs (Tier 4)
+	if intensity_tier >= 4 and step_in_bar == 0:
+		_trigger_voice(3, float(chord[0]), 1.0, 0.10, 0.99945, 0.55, false, -0.45)
+		_trigger_voice(3, float(chord[2]), 1.0, 0.10, 0.99945, 0.55, false, 0.45)
+
+	# 8. Core Danger Tension Tick
+	if core_danger and step_in_bar % 2 == 1:
+		_trigger_voice(2, 1320.0, 0.9998, 0.06, 0.9975, 0.9, false, 0.0)
+
+func _play_kick(amp: float = 0.50):
+	_trigger_voice(2, 155.0, 0.9991, amp, 0.9991, 0.85, false, 0.0)
+
+func _play_snare(amp: float = 0.22):
+	_trigger_voice(1, 0.0, 1.0, amp, 0.9985, 0.65, false, 0.0)
+	_trigger_voice(4, 185.0, 0.9994, amp * 0.65, 0.9986, 0.50, false, 0.0)
+
+func _play_hat(amp: float = 0.12, pan: float = 0.0):
+	_trigger_voice(1, 0.0, 1.0, amp, 0.9965, 0.35, true, pan)
+
+func _play_bass(freq: float, amp: float = 0.18, cutoff: float = 0.42):
+	_trigger_voice(3, freq, 1.0, amp, 0.9992, cutoff, false, 0.0)
+
+# --- Harmonized Gameplay SFX ---
+
+func play_match_sfx(is_focus: bool = false):
+	var bar_idx: int = floori(float(current_step) / float(STEPS_PER_BAR)) % BARS_PER_PHRASE
+	var chord: Array = BAR_CHORDS_HZ[bar_idx]
+	var base_freq: float = float(chord[combo_level % chord.size()]) * 2.0
+	_trigger_voice(2, base_freq, 1.0, 0.22, 0.99935, 0.95, false, -0.15)
+	_trigger_voice(4, base_freq * 1.5, 1.0, 0.11, 0.99925, 0.85, false, 0.15)
+	if is_focus:
+		_trigger_voice(2, base_freq * 2.0, 1.0, 0.18, 0.99945, 1.0, false, 0.0)
+
+func play_damage_sfx():
+	_trigger_voice(1, 0.0, 1.0, 0.28, 0.9982, 0.55, false, 0.0)
+	_trigger_voice(3, 196.0, 0.9992, 0.24, 0.9986, 0.45, false, 0.0)
+
+func play_rotate_sfx():
+	_trigger_voice(4, 520.0, 1.0005, 0.08, 0.9945, 0.70, false, 0.0)
+
+func play_shift_sfx(color_idx: int = 0):
+	var bar_idx: int = floori(float(current_step) / float(STEPS_PER_BAR)) % BARS_PER_PHRASE
+	var chord: Array = BAR_CHORDS_HZ[bar_idx]
+	var freq: float = float(chord[color_idx % chord.size()])
+	_trigger_voice(4, freq, 1.00025, 0.14, 0.9988, 0.65, false, 0.0)
+
+func play_powerup_sfx():
+	var bar_idx: int = floori(float(current_step) / float(STEPS_PER_BAR)) % BARS_PER_PHRASE
+	var chord: Array = BAR_CHORDS_HZ[bar_idx]
+	_trigger_voice(2, float(chord[0]) * 2.0, 1.0003, 0.18, 0.9994, 0.95, false, -0.3)
+	_trigger_voice(2, float(chord[2]) * 2.0, 1.0003, 0.16, 0.9995, 0.95, false, 0.3)
+
+func play_face_break_sfx():
+	_trigger_voice(1, 0.0, 1.0, 0.32, 0.9986, 0.35, false, 0.0)
+	_trigger_voice(0, 110.0, 0.9988, 0.22, 0.9988, 0.35, false, 0.0)
+
+func play_dimension_shift_sfx(entering_3d: bool):
+	var bar_idx: int = floori(float(current_step) / float(STEPS_PER_BAR)) % BARS_PER_PHRASE
+	var chord: Array = BAR_CHORDS_HZ[bar_idx]
+	if entering_3d:
+		_trigger_voice(4, float(chord[0]), 1.00035, 0.18, 0.99945, 0.75, false, -0.35)
+		_trigger_voice(2, float(chord[2]) * 2.0, 1.00045, 0.16, 0.99950, 0.90, false, 0.35)
+	else:
+		_trigger_voice(4, float(chord[2]), 0.99965, 0.15, 0.99935, 0.55, false, 0.0)
+
+## Suspends or resumes audio processing and mutes the master bus (used when Android apps background).
+func set_audio_suspended(suspended: bool) -> void:
+	audio_suspended = suspended
+	AudioServer.set_bus_mute(0, suspended)
+	if not suspended and is_instance_valid(player):
+		if not player.playing:
+			player.play()
+		playback = player.get_stream_playback()
