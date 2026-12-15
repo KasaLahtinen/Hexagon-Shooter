@@ -114,7 +114,7 @@ Open the **Android Device Hub** pane in Antigravity and click **Mirror** on `med
 * **Release (`.github/workflows/release.yml`):** Runs on SemVer tags (`v*.*.*`):
   * Computes `versionName` (`M.m.p`) and ABI-offset `versionCode` (`M*100000 + m*1000 + p*10 + abi`, where `armeabi-v7a = 1`, `arm64-v8a = 2`) via `scripts/dev/semver_version.py`.
   * Exports signed split APKs (`arm64-v8a`, `armeabi-v7a`) and `hexagon-shooter-<ver>-linux-x86_64.tar.gz` via `scripts/dev/export_linux.sh`, verifies signatures (`apksigner verify`) and zero permissions, generates `SHA256SUMS.txt`, and publishes a GitHub Release.
-  * Dispatches `publish-apk` to `KasaLahtinen/fdroid-repo` (scaffolded at `../fdroid-repo`), which updates `repo/index-v2.json`, syncs `fastlane/metadata/android/`, renders `index.html`, and deploys `gh-pages` for `https://fdroid.nekrodomos.eu/repo`.
+  * Dispatches `publish-apk` to `KasaLahtinen/fdroid-repo` (using `FDROID_DISPATCH_TOKEN` in the `FDROID_DISPATCH` GitHub Environment), which updates `repo/index-v2.json`, syncs `fastlane/metadata/android/`, renders `index.html`, and deploys `gh-pages` for `https://fdroid.nekrodomos.eu/repo`.
 * **Keystore Generation (run once outside git):**
   ```bash
   ./scripts/dev/generate_keystores.sh
