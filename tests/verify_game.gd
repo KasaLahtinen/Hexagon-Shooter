@@ -116,6 +116,53 @@ func _run_tests():
 	hex._unhandled_input(click_right_p)
 	_assert(abs(hex.target_outer_rot - rot_before_click) < 0.001, "Right mouse button rotates outer ring +60 deg")
 
+	# Regression: Android emulate_mouse_from_touch emits DEVICE_ID_EMULATION MOUSE_BUTTON_LEFT alongside ScreenTouch
+	hex._last_touch_msec = -1000
+	var rot_emu_base: float = hex.target_outer_rot
+	var right_side_pos: Vector2 = center_canvas_pos + Vector2(220.0, 420.0)
+	var emu_mouse_r := InputEventMouseButton.new()
+	emu_mouse_r.button_index = MOUSE_BUTTON_LEFT
+	emu_mouse_r.pressed = true
+	emu_mouse_r.device = InputEvent.DEVICE_ID_EMULATION
+	emu_mouse_r.position = right_side_pos
+	hex._unhandled_input(emu_mouse_r)
+	var touch_r_p := InputEventScreenTouch.new()
+	touch_r_p.index = 0
+	touch_r_p.pressed = true
+	touch_r_p.position = right_side_pos
+	hex._unhandled_input(touch_r_p)
+	var touch_r_u := InputEventScreenTouch.new()
+	touch_r_u.index = 0
+	touch_r_u.pressed = false
+	touch_r_u.position = right_side_pos
+	hex._unhandled_input(touch_r_u)
+	_assert(abs((hex.target_outer_rot - rot_emu_base) - (PI / 3.0)) < 0.001, "Android right-side tap with DEVICE_ID_EMULATION rotates exact +60 deg")
+
+	hex._last_touch_msec = -1000
+	var left_side_pos: Vector2 = center_canvas_pos + Vector2(-220.0, 420.0)
+	var emu_mouse_l := InputEventMouseButton.new()
+	emu_mouse_l.button_index = MOUSE_BUTTON_LEFT
+	emu_mouse_l.pressed = true
+	emu_mouse_l.device = InputEvent.DEVICE_ID_EMULATION
+	emu_mouse_l.position = left_side_pos
+	hex._unhandled_input(emu_mouse_l)
+	var touch_l_p := InputEventScreenTouch.new()
+	touch_l_p.index = 0
+	touch_l_p.pressed = true
+	touch_l_p.position = left_side_pos
+	hex._unhandled_input(touch_l_p)
+	var touch_l_u := InputEventScreenTouch.new()
+	touch_l_u.index = 0
+	touch_l_u.pressed = false
+	touch_l_u.position = left_side_pos
+	hex._unhandled_input(touch_l_u)
+	_assert(abs(hex.target_outer_rot - rot_emu_base) < 0.001, "Android left-side tap with DEVICE_ID_EMULATION rotates exact -60 deg")
+
+	hex.target_outer_rot = 0.42
+	hex.outer_rot = 0.42
+	main._begin_run(false)
+	_assert(is_equal_approx(hex.target_outer_rot, 0.0) and is_equal_approx(hex.outer_rot, 0.0), "_begin_run() snaps idle menu rotation cleanly to 0.0")
+
 	# Verify generated Hi-Res textures & vectorized SVG assets load cleanly
 	for asset_path in [
 		"res://assets/textures/bg_cyberpunk.png",

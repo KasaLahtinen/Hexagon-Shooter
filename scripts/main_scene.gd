@@ -177,6 +177,7 @@ func _begin_run(start_with_tutorial: bool):
 	Engine.time_scale = 1.0
 	game_active = true
 	hexagon.input_enabled = true
+	hexagon.reset_rotation_snap()
 	stage_3d.reset_2d_immediately()
 	stage_3d.set_target_multiplier(1)
 	if arena_bg.has_method("set_gameplay_active"):

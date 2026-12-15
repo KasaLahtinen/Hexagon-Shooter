@@ -195,23 +195,30 @@ func _unhandled_input(event: InputEvent):
 		_last_touch_msec = Time.get_ticks_msec()
 		var local_pos: Vector2 = to_local(get_canvas_transform().affine_inverse() * event.position)
 		_handle_pointer_touch(event.index, local_pos, event.pressed)
+		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
 		_last_touch_msec = Time.get_ticks_msec()
 		var local_pos: Vector2 = to_local(get_canvas_transform().affine_inverse() * event.position)
 		_handle_pointer_drag(event.index, local_pos)
-	# Desktop mouse clicks (L = rotate CCW, R = rotate CW, Middle = shift rings; debounced after touch)
+		get_viewport().set_input_as_handled()
+	# Desktop mouse clicks (L = rotate CCW, R = rotate CW, Middle = shift rings; ignore touch-emulated mouse)
 	elif event is InputEventMouseButton and event.pressed:
+		if event.device == InputEvent.DEVICE_ID_EMULATION:
+			return
 		if Time.get_ticks_msec() - _last_touch_msec > 450:
 			var local_pos: Vector2 = to_local(get_canvas_transform().affine_inverse() * event.position)
 			if event.button_index == MOUSE_BUTTON_LEFT:
 				rotate_outer(-1)
 				pointer_feedback.emit(local_pos, "rotate")
+				get_viewport().set_input_as_handled()
 			elif event.button_index == MOUSE_BUTTON_RIGHT:
 				rotate_outer(1)
 				pointer_feedback.emit(local_pos, "rotate")
+				get_viewport().set_input_as_handled()
 			elif event.button_index == MOUSE_BUTTON_MIDDLE:
 				shift_rings()
 				pointer_feedback.emit(local_pos, "shift")
+				get_viewport().set_input_as_handled()
 
 func _handle_pointer_touch(pointer_id: int, local_pos: Vector2, pressed: bool):
 	var center_radius: float = outer_radius * 1.18
@@ -228,7 +235,7 @@ func _handle_pointer_touch(pointer_id: int, local_pos: Vector2, pressed: bool):
 			var state: Dictionary = _active_pointers[pointer_id]
 			_active_pointers.erase(pointer_id)
 			if not state["consumed"]:
-				rotate_outer(-1 if local_pos.x < 0.0 else 1)
+				rotate_outer(-1 if state["start"].x < 0.0 else 1)
 				pointer_feedback.emit(local_pos, "rotate")
 
 func _handle_pointer_drag(pointer_id: int, local_pos: Vector2):
@@ -238,10 +245,18 @@ func _handle_pointer_drag(pointer_id: int, local_pos: Vector2):
 	if state["consumed"]:
 		return
 	var delta_vec: Vector2 = local_pos - state["start"]
-	if abs(delta_vec.y) >= 36.0 and abs(delta_vec.y) > abs(delta_vec.x) * 1.3:
+	if abs(delta_vec.y) >= 64.0 and abs(delta_vec.y) > abs(delta_vec.x) * 1.4:
 		state["consumed"] = true
 		shift_rings()
 		pointer_feedback.emit(local_pos, "shift")
+
+## Snaps Ring2 cleanly back to 0 radians so gameplay starts flush with inner rings and sector rails.
+func reset_rotation_snap() -> void:
+	outer_rot = 0.0
+	target_outer_rot = 0.0
+	outer_rot_vel = 0.0
+	if ring_nodes.size() >= 3 and is_instance_valid(ring_nodes[2]):
+		ring_nodes[2].rotation = 0.0
 
 ## Rotates ONLY the outermost ring (Ring2) by dir * 60 degrees.
 func rotate_outer(dir: int):
