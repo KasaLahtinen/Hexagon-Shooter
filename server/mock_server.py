@@ -30,6 +30,14 @@ RUN_SESSION_TTL_SEC = 3600
 SESSION_TTL_SEC = 30 * 24 * 3600
 
 
+def normalize_user_code(raw: str) -> str:
+    """Normalize a 6-character pairing code (accepting optional hyphen/spaces)."""
+    cleaned = re.sub(r"[^A-Z0-9-]", "", str(raw or "").strip().upper())
+    if "-" not in cleaned and re.fullmatch(r"[A-Z0-9]{6}", cleaned):
+        return f"{cleaned[:3]}-{cleaned[3:]}"
+    return cleaned
+
+
 def compute_multiplier(combo_after_match: int) -> int:
     for idx in range(len(MULTIPLIER_THRESHOLDS) - 1, -1, -1):
         if combo_after_match >= MULTIPLIER_THRESHOLDS[idx]:
@@ -274,6 +282,17 @@ class ScoreStore:
                     payload TEXT NOT NULL,
                     created_at REAL NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS feedback_reports (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    player_id TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+                    category TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    message TEXT NOT NULL,
+                    diagnostics TEXT NOT NULL DEFAULT '',
+                    app_version TEXT NOT NULL DEFAULT '',
+                    platform TEXT NOT NULL DEFAULT '',
+                    created_at REAL NOT NULL
+                );
                 """
             )
             self.conn.commit()
@@ -308,12 +327,12 @@ class ScoreStore:
                 (code_hash, user_code, platform, app_version, now, now + DEVICE_CODE_TTL_SEC),
             )
             self.conn.commit()
-        verify_uri = f"{base_url}/auth/verify"
+        verify_uri = f"{base_url}/pair"
         return {
             "device_code": device_code,
             "user_code": user_code,
             "verification_uri": verify_uri,
-            "verification_uri_complete": f"{verify_uri}?code={urllib.parse.quote(user_code)}",
+            "verification_uri_complete": f"{base_url}/auth/verify?code={urllib.parse.quote(user_code)}",
             "expires_in": DEVICE_CODE_TTL_SEC,
             "interval": DEVICE_POLL_INTERVAL_SEC,
         }
@@ -326,7 +345,7 @@ class ScoreStore:
         idp_provider: str = "nekrodomos_mock",
         idp_subject: str | None = None,
     ) -> tuple[int, str]:
-        user_code = user_code.strip().upper()
+        user_code = normalize_user_code(user_code)
         now = time.time()
         with self.lock:
             row = self.conn.execute(
@@ -670,6 +689,37 @@ class ScoreStore:
                 }
         return {"entries": entries, "total_players": int(total), "me": me_entry}
 
+    def create_feedback(self, player_id: str, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        category = str(payload.get("category", "")).strip().lower()
+        if category not in ("bug", "feedback"):
+            return 400, {"error": "invalid_category"}
+        title = re.sub(r"[\r\n\t]+", " ", str(payload.get("title", ""))).strip()
+        if not (4 <= len(title) <= 100):
+            return 400, {"error": "invalid_title"}
+        message = str(payload.get("message", "")).replace("\r\n", "\n").strip()
+        if not (10 <= len(message) <= 2000):
+            return 400, {"error": "invalid_message"}
+        diagnostics = str(payload.get("diagnostics", "")).strip()[:2000]
+        app_version = str(payload.get("app_version", "unknown")).strip()[:32]
+        platform = str(payload.get("platform", "unknown")).strip()[:32]
+        now = time.time()
+        with self.lock:
+            cur = self.conn.execute(
+                """
+                INSERT INTO feedback_reports
+                (player_id, category, title, message, diagnostics, app_version, platform, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (player_id, category, title, message, diagnostics, app_version, platform, now),
+            )
+            self.conn.commit()
+            issue_num = int(cur.lastrowid or 1)
+        return 201, {
+            "ok": True,
+            "issue_number": issue_num,
+            "issue_url": f"https://github.com/KasaLahtinen/Hexagon-Shooter/issues/{issue_num}",
+        }
+
 
 def make_handler(store: ScoreStore) -> type[http.server.BaseHTTPRequestHandler]:
     class Handler(http.server.BaseHTTPRequestHandler):
@@ -750,8 +800,8 @@ def make_handler(store: ScoreStore) -> type[http.server.BaseHTTPRequestHandler]:
                 self._send_json(200, data)
                 return
 
-            if path == "/auth/verify":
-                code = html.escape((qs.get("code", [""])[0]).strip().upper())
+            if path in ("/", "/pair", "/auth/verify"):
+                code = html.escape(normalize_user_code(qs.get("code", [""])[0]))
                 self._send_html(
                     200,
                     f"""<!doctype html><html><body style="background:#05060c;color:#eef;font-family:sans-serif;padding:24px">
@@ -833,6 +883,16 @@ def make_handler(store: ScoreStore) -> type[http.server.BaseHTTPRequestHandler]:
                     return
                 body = self._read_json()
                 status, res = store.submit_run(player["id"], body)
+                self._send_json(status, res)
+                return
+
+            if path == "/v1/feedback":
+                player = store.authenticate_bearer(self.headers.get("Authorization", ""))
+                if not player:
+                    self._send_json(401, {"error": "unauthorized"})
+                    return
+                body = self._read_json()
+                status, res = store.create_feedback(player["id"], body)
                 self._send_json(status, res)
                 return
 

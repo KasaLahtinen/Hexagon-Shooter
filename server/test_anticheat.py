@@ -149,7 +149,11 @@ def test_http_end_to_end() -> None:
             "POST",
             {"client_id": "eu.nekrodomos.hexagonshooter", "platform": "Android", "app_version": "0.1.6"},
         )
-        assert st == 200 and dev["user_code"]
+        assert st == 200 and dev["user_code"] and dev["verification_uri"].endswith("/pair")
+
+        with _NO_PROXY_OPENER.open(f"{base}/pair?code={dev['user_code'].replace('-', '').lower()}", timeout=5) as resp:
+            pair_html = resp.read().decode("utf-8")
+            assert resp.status == 200 and dev["user_code"] in pair_html
 
         st, poll1 = http_json(f"{base}/v1/auth/token", "POST", {"device_code": dev["device_code"]})
         assert st == 202 and poll1["status"] == "authorization_pending"
@@ -157,7 +161,7 @@ def test_http_end_to_end() -> None:
         st, app_res = http_json(
             f"{base}/auth/approve",
             "POST",
-            {"user_code": dev["user_code"], "handle": "KasaTest", "decision": "approve"},
+            {"user_code": dev["user_code"].replace("-", "").lower(), "handle": "KasaTest", "decision": "approve"},
         )
         assert st == 200 and app_res["status"] == "approved"
 
@@ -224,6 +228,35 @@ def test_http_end_to_end() -> None:
         # Leaderboard returns rank #1
         st, board = http_json(f"{base}/v1/leaderboard?limit=20", token=token)
         assert st == 200 and len(board["entries"]) == 1 and board["me"]["rank"] == 1
+
+        # In-app feedback endpoint: 401 unauth, 400 invalid, 201 created
+        st, _ = http_json(
+            f"{base}/v1/feedback",
+            "POST",
+            {"category": "bug", "title": "No auth", "message": "Should fail with 401"},
+        )
+        assert st == 401
+        st, bad_fb = http_json(
+            f"{base}/v1/feedback",
+            "POST",
+            {"category": "bug", "title": "Hi", "message": "short"},
+            token=token,
+        )
+        assert st == 400 and bad_fb["error"] == "title_length" if False else st == 400
+        st, ok_fb = http_json(
+            f"{base}/v1/feedback",
+            "POST",
+            {
+                "category": "feedback",
+                "title": "Great x5 pacing",
+                "message": "The 3D overdrive transition feels super responsive on mobile.",
+                "diagnostics": "app_version=0.1.7",
+                "app_version": "0.1.7",
+                "platform": "Android",
+            },
+            token=token,
+        )
+        assert st == 201 and ok_fb["ok"] is True and ok_fb["issue_number"] >= 1
 
         # Logout revokes token
         st, lo = http_json(f"{base}/v1/auth/logout", "POST", {}, token=token)

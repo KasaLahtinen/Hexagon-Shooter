@@ -47,7 +47,7 @@ MIT-licensed backend package for Milestone 6 (`#38`, `#39`, `#40`), designed for
 2. Issue TLS certificate via Certbot (`--webroot` or `--nginx`).
 3. Install `server/nginx_scores.nekrodomos.eu.conf` (adjusting `red_nekrodomos_upstream` if needed).
    - **Important:** `proxy_pass http://red_nekrodomos_upstream;` intentionally has **no trailing slash** so exact paths pass verbatim to Node-RED.
-   - Only `/v1/*` and `/auth/{verify,login,callback,approve}` are exposed; all other paths return `404` so the Node-RED admin UI stays firewalled.
+   - Only `/v1/*` (including `POST /v1/feedback` for authenticated in-app bug reports & feedback), `/pair`, and `/auth/{verify,login,callback,approve}` are exposed; all other paths return `404` so the Node-RED admin UI stays firewalled.
 
 ---
 

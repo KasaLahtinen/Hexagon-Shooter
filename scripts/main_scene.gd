@@ -762,6 +762,8 @@ func handle_back_request() -> void:
 		ui.set_leaderboard_visible(false)
 	elif ui.is_account_visible():
 		ui.set_account_visible(false)
+	elif ui.is_feedback_visible():
+		ui.set_feedback_visible(false)
 	elif ui.is_about_visible():
 		ui.set_about_visible(false)
 	elif ui.is_main_menu_visible():
