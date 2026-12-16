@@ -29,13 +29,16 @@ jobs:
     name: Headless Test Gate
     if: ${{ github.event_name != 'workflow_dispatch' || !inputs.dispatch_only }}
     runs-on: ubuntu-latest
+    outputs:
+      tpl_tag: ${{ steps.tpl-check.outputs.tpl_tag }}
+      templates_cached: ${{ steps.tpl-check.outputs.templates_cached }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Cache Godot headless binary
         id: cache-godot
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.local/bin/godot
           key: godot-linux-${{ env.GODOT_VERSION }}
@@ -59,10 +62,24 @@ jobs:
           ~/.local/bin/godot --headless --path . --script res://tests/verify_game.gd
           ~/.local/bin/godot --headless --path . --quit-after 60
 
+      - name: Check reusable stripped Android templates release
+        id: tpl-check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SCONS_HASH="$(sha256sum scripts/dev/godot_android_minimal.scons | cut -c1-12)"
+          TPL_TAG="templates-godot-${GODOT_VERSION}-${SCONS_HASH}"
+          echo "tpl_tag=${TPL_TAG}" >> "$GITHUB_OUTPUT"
+          CACHED=$(gh release view "$TPL_TAG" --repo "${{ github.repository }}" --json assets \
+            --jq '[.assets[].name] | (index("android_release-arm64.apk") != null) and (index("android_release-arm32.apk") != null)' \
+            2>/dev/null || echo "false")
+          echo "Reusable stripped templates (${TPL_TAG}): cached=${CACHED}"
+          echo "templates_cached=${CACHED}" >> "$GITHUB_OUTPUT"
+
   stripped-templates:
-    name: Build & Cache Stripped Android Templates (${{ matrix.arch }})
+    name: Build Stripped Android Templates (${{ matrix.arch }})
     needs: test
-    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.dispatch_only }}
+    if: ${{ (github.event_name != 'workflow_dispatch' || !inputs.dispatch_only) && needs.test.outputs.templates_cached != 'true' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -70,24 +87,15 @@ jobs:
         arch: [arm64, arm32]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Cache stripped Godot ${{ env.GODOT_VERSION }} template (${{ matrix.arch }})
-        id: cache-stripped
-        uses: actions/cache@v4
-        with:
-          path: ~/.local/share/godot-stripped/${{ matrix.arch }}
-          key: godot-stripped-tpl-${{ env.GODOT_VERSION }}-${{ matrix.arch }}-${{ hashFiles('scripts/dev/godot_android_minimal.scons') }}
+        uses: actions/checkout@v7
 
       - name: Setup JDK 21
-        if: steps.cache-stripped.outputs.cache-hit != 'true'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
 
       - name: Build minimal Godot ${{ env.GODOT_VERSION }} template (${{ matrix.arch }})
-        if: steps.cache-stripped.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           sudo apt-get update
@@ -104,28 +112,65 @@ jobs:
           ANDROID_HOME="$ANDROID_HOME" ANDROID_SDK_ROOT="$ANDROID_HOME" ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/29.0.14206865" \
             ./gradlew generateGodotTemplates
           popd >/dev/null
-          mkdir -p ~/.local/share/godot-stripped/${{ matrix.arch }}
-          cp "${RUNNER_TEMP}/godot/bin/android_release.apk" ~/.local/share/godot-stripped/${{ matrix.arch }}/android_release.apk
+          mkdir -p "${RUNNER_TEMP}/out"
+          cp "${RUNNER_TEMP}/godot/bin/android_release.apk" "${RUNNER_TEMP}/out/android_release-${{ matrix.arch }}.apk"
           rm -rf "${RUNNER_TEMP}/godot"
 
       - name: Upload stripped template artifact (${{ matrix.arch }})
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: stripped-template-${{ matrix.arch }}
-          path: ~/.local/share/godot-stripped/${{ matrix.arch }}/android_release.apk
+          path: ${{ runner.temp }}/out/android_release-${{ matrix.arch }}.apk
           retention-days: 1
+
+  publish-templates:
+    name: Publish Reusable Stripped Templates
+    needs: [test, stripped-templates]
+    if: ${{ needs.stripped-templates.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download stripped arm64 template
+        uses: actions/download-artifact@v8
+        with:
+          name: stripped-template-arm64
+          path: ${{ runner.temp }}/tpl
+
+      - name: Download stripped arm32 template
+        uses: actions/download-artifact@v8
+        with:
+          name: stripped-template-arm32
+          path: ${{ runner.temp }}/tpl
+
+      - name: Publish prerelease ${{ needs.test.outputs.tpl_tag }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TPL_TAG="${{ needs.test.outputs.tpl_tag }}"
+          if gh release view "$TPL_TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TPL_TAG" \
+              "${RUNNER_TEMP}/tpl/android_release-arm64.apk" \
+              "${RUNNER_TEMP}/tpl/android_release-arm32.apk" \
+              --repo "${{ github.repository }}" --clobber
+          else
+            gh release create "$TPL_TAG" \
+              "${RUNNER_TEMP}/tpl/android_release-arm64.apk" \
+              "${RUNNER_TEMP}/tpl/android_release-arm32.apk" \
+              --repo "${{ github.repository }}" --target main --prerelease --latest=false \
+              --title "Stripped Godot ${GODOT_VERSION} Android Templates" \
+              --notes "Reusable minimal GLES3 Android release templates compiled from scripts/dev/godot_android_minimal.scons."
+          fi
 
   release:
     name: Build Signed Split APKs, Linux & Publish
-    needs: [test, stripped-templates]
-    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.dispatch_only }}
+    needs: [test, stripped-templates, publish-templates]
+    if: ${{ always() && (github.event_name != 'workflow_dispatch' || !inputs.dispatch_only) && needs.test.result == 'success' && (needs.test.outputs.templates_cached == 'true' || needs.publish-templates.result == 'success') }}
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.ver.outputs.tag }}
       version_name: ${{ steps.ver.outputs.version_name }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Resolve SemVer release tag & versionCodes
         id: ver
@@ -142,14 +187,14 @@ jobs:
           fi
 
       - name: Setup JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Cache Godot headless binary
         id: cache-godot
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.local/bin/godot
           key: godot-linux-${{ env.GODOT_VERSION }}
@@ -164,26 +209,35 @@ jobs:
           chmod +x ~/.local/bin/godot
           rm -rf /tmp/godot-dl
 
-      - name: Cache Godot export templates
+      - name: Cache slim Godot export templates
         id: cache-templates
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATES_DIR }}
-          key: godot-templates-${{ env.GODOT_VERSION }}
+          key: godot-templates-slim-${{ env.GODOT_VERSION }}
 
-      - name: Download Godot export templates
+      - name: Download slim Godot export templates
         if: steps.cache-templates.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR} /tmp/godot-tpl
           curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz" -o /tmp/godot-tpl/templates.tpz
-          unzip -q -o /tmp/godot-tpl/templates.tpz -d /tmp/godot-tpl/extracted
-          mv /tmp/godot-tpl/extracted/templates/* ~/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR}/
+          unzip -q -j -o /tmp/godot-tpl/templates.tpz \
+            "templates/android_debug.apk" \
+            "templates/android_release.apk" \
+            "templates/linux_debug.x86_64" \
+            "templates/linux_release.x86_64" \
+            "templates/icudt_godot.dat" \
+            "templates/version.txt" \
+            -d ~/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR}/
+          chmod +x ~/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR}/linux_*
           rm -rf /tmp/godot-tpl
 
-      - name: Install Android SDK components
+      - name: Ensure Android SDK components (build-tools 36.1.0 & android-36)
         run: |
-          SDK_BIN="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
-          yes | "$SDK_BIN" --sdk_root="$ANDROID_HOME" "cmdline-tools;latest" "build-tools;36.1.0" "platforms;android-36" >/dev/null
+          if [[ ! -d "$ANDROID_HOME/build-tools/36.1.0" || ! -d "$ANDROID_HOME/platforms/android-36" ]]; then
+            SDK_BIN="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+            yes | "$SDK_BIN" --sdk_root="$ANDROID_HOME" "cmdline-tools;latest" "build-tools;36.1.0" "platforms;android-36" >/dev/null
+          fi
 
       - name: Configure Godot Android SDK settings & decode release keystore
         run: |
@@ -197,17 +251,16 @@ jobs:
           echo "${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}" | base64 -d > "${RUNNER_TEMP}/release.jks"
           chmod 600 "${RUNNER_TEMP}/release.jks"
 
-      - name: Download stripped Android templates
-        uses: actions/download-artifact@v4
-        with:
-          name: stripped-template-arm64
-          path: ${{ runner.temp }}/stripped-templates/arm64
-
-      - name: Download stripped Android arm32 template
-        uses: actions/download-artifact@v4
-        with:
-          name: stripped-template-arm32
-          path: ${{ runner.temp }}/stripped-templates/arm32
+      - name: Download reusable stripped Android templates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/stripped-templates"
+          gh release download "${{ needs.test.outputs.tpl_tag }}" \
+            --repo "${{ github.repository }}" \
+            --pattern "android_release-*.apk" \
+            --dir "${RUNNER_TEMP}/stripped-templates" \
+            --clobber
 
       - name: Export signed arm64-v8a & armeabi-v7a split APKs
         env:
@@ -218,12 +271,12 @@ jobs:
           RELEASE_KEYSTORE_PASS: ${{ secrets.ANDROID_RELEASE_KEY_PASS }}
         run: |
           export GODOT_BIN="$HOME/.local/bin/godot"
-          CUSTOM_RELEASE_TEMPLATE="${RUNNER_TEMP}/stripped-templates/arm64/android_release.apk" \
+          CUSTOM_RELEASE_TEMPLATE="${RUNNER_TEMP}/stripped-templates/android_release-arm64.apk" \
             VERSION_CODE="${{ steps.ver.outputs.version_code_arm64 }}" \
             OUT_APK_OVERRIDE="build/android/hexagon-shooter-${VERSION_NAME}-arm64-v8a.apk" \
             ./scripts/dev/export_android.sh release-arm64
 
-          CUSTOM_RELEASE_TEMPLATE="${RUNNER_TEMP}/stripped-templates/arm32/android_release.apk" \
+          CUSTOM_RELEASE_TEMPLATE="${RUNNER_TEMP}/stripped-templates/android_release-arm32.apk" \
             VERSION_CODE="${{ steps.ver.outputs.version_code_armv7 }}" \
             OUT_APK_OVERRIDE="build/android/hexagon-shooter-${VERSION_NAME}-armeabi-v7a.apk" \
             ./scripts/dev/export_android.sh release-armv7
@@ -272,7 +325,7 @@ jobs:
         run: rm -f "${RUNNER_TEMP}/release.jks"
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           generate_release_notes: true

@@ -3,64 +3,52 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "CREDITS.md"
+      - "THIRD_PARTY_LICENSES.md"
+      - "LICENSE"
+      - "docs/**"
+      - "fastlane/**"
+      - ".github/FUNDING.yml"
+      - ".github/ISSUE_TEMPLATE/**"
   pull_request:
+    paths-ignore:
+      - "README.md"
+      - "CREDITS.md"
+      - "THIRD_PARTY_LICENSES.md"
+      - "LICENSE"
+      - "docs/**"
+      - "fastlane/**"
+      - ".github/FUNDING.yml"
+      - ".github/ISSUE_TEMPLATE/**"
   workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   GODOT_VERSION: "4.8-stable"
   GODOT_TEMPLATES_DIR: "4.8.stable"
 
 jobs:
-  test:
-    name: Headless Tests & Boot Check
+  ci:
+    name: Headless Tests & Android Debug APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Cache Godot headless binary
-        id: cache-godot
-        uses: actions/cache@v4
-        with:
-          path: ~/.local/bin/godot
-          key: godot-linux-${{ env.GODOT_VERSION }}
-
-      - name: Download Godot ${{ env.GODOT_VERSION }}
-        if: steps.cache-godot.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p ~/.local/bin /tmp/godot-dl
-          curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o /tmp/godot-dl/godot.zip
-          unzip -q -o /tmp/godot-dl/godot.zip -d /tmp/godot-dl
-          mv "/tmp/godot-dl/Godot_v${GODOT_VERSION}_linux.x86_64" ~/.local/bin/godot
-          chmod +x ~/.local/bin/godot
-          rm -rf /tmp/godot-dl
-
-      - name: Strip editor-only godot_ai plugin for clean checkout
-        run: python3 scripts/dev/strip_dev_plugins.py project.godot
-
-      - name: Import resources & run verify_game.gd
-        run: |
-          ~/.local/bin/godot --headless --path . --import
-          ~/.local/bin/godot --headless --path . --script res://tests/verify_game.gd
-          ~/.local/bin/godot --headless --path . --quit-after 60
-
-  debug-apk:
-    name: Android Debug APK
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Cache Godot headless binary
         id: cache-godot
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.local/bin/godot
           key: godot-linux-${{ env.GODOT_VERSION }}
@@ -75,26 +63,43 @@ jobs:
           chmod +x ~/.local/bin/godot
           rm -rf /tmp/godot-dl
 
-      - name: Cache Godot export templates
+      - name: Cache slim Godot export templates
         id: cache-templates
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATES_DIR }}
-          key: godot-templates-${{ env.GODOT_VERSION }}
+          key: godot-templates-slim-${{ env.GODOT_VERSION }}
 
-      - name: Download Godot export templates
+      - name: Download slim Godot export templates
         if: steps.cache-templates.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR} /tmp/godot-tpl
           curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz" -o /tmp/godot-tpl/templates.tpz
-          unzip -q -o /tmp/godot-tpl/templates.tpz -d /tmp/godot-tpl/extracted
-          mv /tmp/godot-tpl/extracted/templates/* ~/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR}/
+          unzip -q -j -o /tmp/godot-tpl/templates.tpz \
+            "templates/android_debug.apk" \
+            "templates/android_release.apk" \
+            "templates/linux_debug.x86_64" \
+            "templates/linux_release.x86_64" \
+            "templates/icudt_godot.dat" \
+            "templates/version.txt" \
+            -d ~/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR}/
+          chmod +x ~/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR}/linux_*
           rm -rf /tmp/godot-tpl
 
-      - name: Install Android SDK components (build-tools 36.1.0 & android-36)
+      - name: Run verify_game.gd & boot smoke check
         run: |
-          SDK_BIN="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
-          yes | "$SDK_BIN" --sdk_root="$ANDROID_HOME" "cmdline-tools;latest" "build-tools;36.1.0" "platforms;android-36" >/dev/null
+          python3 scripts/dev/strip_dev_plugins.py project.godot
+          ~/.local/bin/godot --headless --path . --import
+          ~/.local/bin/godot --headless --path . --script res://tests/verify_game.gd
+          ~/.local/bin/godot --headless --path . --quit-after 60
+          git checkout -- project.godot
+
+      - name: Ensure Android SDK components (build-tools 36.1.0 & android-36)
+        run: |
+          if [[ ! -d "$ANDROID_HOME/build-tools/36.1.0" || ! -d "$ANDROID_HOME/platforms/android-36" ]]; then
+            SDK_BIN="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+            yes | "$SDK_BIN" --sdk_root="$ANDROID_HOME" "cmdline-tools;latest" "build-tools;36.1.0" "platforms;android-36" >/dev/null
+          fi
 
       - name: Configure ephemeral debug keystore & Godot editor settings
         run: |
@@ -128,7 +133,7 @@ jobs:
           fi
 
       - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: hexagon-shooter-debug-apk
           path: build/android/hexagon-shooter-debug.apk
