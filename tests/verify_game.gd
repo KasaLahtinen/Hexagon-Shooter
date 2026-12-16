@@ -571,6 +571,32 @@ func _run_tests():
 	main.handle_back_request()
 	_assert(not main.ui.is_leaderboard_visible(), "Android Back closes LeaderboardModal instead of quitting")
 
+	# Milestone 8: Cross-device pairing UI & unified in-app Bug Report / Feedback modal
+	if sc != null:
+		_assert(sc.validate_feedback_locally("bug", "Short summary", "Detailed reproduction steps here.") == "", "Feedback validation accepts valid bug report")
+		_assert(sc.validate_feedback_locally("invalid", "Short summary", "Detailed reproduction steps here.") == "invalid_category", "Feedback validation rejects invalid category")
+		_assert(sc.validate_feedback_locally("bug", "abc", "Detailed reproduction steps here.") == "title_length", "Feedback validation rejects short title")
+		_assert(sc.validate_feedback_locally("feedback", "Good title", "Too short") == "message_length", "Feedback validation rejects short message")
+		_assert(sc.get_pending_short_url().ends_with("/pair"), "Pending pairing short URL ends with /pair")
+
+	main.ui.set_account_visible(true)
+	main.ui._on_device_flow_started("HX7-K2M", "https://scores.nekrodomos.eu/auth/verify?code=HX7-K2M", 600)
+	_assert(main.ui.pairing_code_label.visible and main.ui.pairing_code_label.text == "HX7-K2M", "AccountModal displays pairing code")
+	_assert(main.ui.pairing_hint_label.visible and main.ui.pairing_hint_label.text.contains("/pair"), "AccountModal displays cross-device /pair URL hint")
+	_assert(main.ui.open_browser_button.visible and main.ui.copy_code_button.visible and main.ui.new_code_button.visible, "AccountModal shows Open on This Device, Copy Code, and New Code buttons")
+	main.ui.set_account_visible(false)
+
+	main.ui.set_about_visible(true)
+	main.ui._on_report_bug_pressed()
+	_assert(main.ui.is_feedback_visible(), "About -> Bug / Feedback opens FeedbackModal")
+	_assert(main.ui.include_diag_check.button_pressed == true, "Bug category defaults to attaching non-PII diagnostics")
+	main.ui.set_feedback_category("feedback")
+	_assert(main.ui.include_diag_check.button_pressed == false, "Feedback category defaults to diagnostics unchecked")
+	main._last_back_msec = -1000
+	main.handle_back_request()
+	_assert(not main.ui.is_feedback_visible() and main.ui.is_about_visible(), "Android Back closes FeedbackModal before AboutModal")
+	main.ui.set_about_visible(false)
+
 	# Config & MIT server/ packaging checks
 	var scons_text: String = FileAccess.get_file_as_string("res://scripts/dev/godot_android_minimal.scons")
 	_assert(scons_text.contains("module_mbedtls_enabled=yes"), "godot_android_minimal.scons enables module_mbedtls_enabled=yes for HTTPS")

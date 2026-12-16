@@ -73,13 +73,28 @@ const SUPPORT_URL: String = "https://buymeacoffee.com/kasalahtinen"
 @onready var account_card: Panel = $AccountModal/Card
 @onready var account_info_label: Label = $AccountModal/Card/AccountInfoLabel
 @onready var pairing_code_label: Label = $AccountModal/Card/PairingCodeLabel
+@onready var pairing_hint_label: Label = $AccountModal/Card/PairingHintLabel
 @onready var auth_status_label: Label = $AccountModal/Card/AuthStatusLabel
 @onready var sign_in_action_button: Button = $AccountModal/Card/SignInActionButton
 @onready var open_browser_button: Button = $AccountModal/Card/OpenBrowserButton
 @onready var copy_code_button: Button = $AccountModal/Card/CopyCodeButton
+@onready var new_code_button: Button = $AccountModal/Card/NewCodeButton
 @onready var sign_out_button: Button = $AccountModal/Card/SignOutButton
 @onready var server_label: Label = $AccountModal/Card/ServerLabel
 @onready var close_account_button: Button = $AccountModal/Card/CloseAccountButton
+
+@onready var feedback_modal: Control = $FeedbackModal
+@onready var feedback_card: Panel = $FeedbackModal/Card
+@onready var feedback_identity_label: Label = $FeedbackModal/Card/IdentityLabel
+@onready var bug_category_button: Button = $FeedbackModal/Card/BugCategoryButton
+@onready var feedback_category_button: Button = $FeedbackModal/Card/FeedbackCategoryButton
+@onready var feedback_title_input: LineEdit = $FeedbackModal/Card/TitleInput
+@onready var feedback_message_input: TextEdit = $FeedbackModal/Card/MessageInput
+@onready var include_diag_check: CheckBox = $FeedbackModal/Card/IncludeDiagCheck
+@onready var feedback_status_label: Label = $FeedbackModal/Card/FeedbackStatusLabel
+@onready var submit_feedback_button: Button = $FeedbackModal/Card/SubmitFeedbackButton
+@onready var open_github_fallback_button: Button = $FeedbackModal/Card/OpenGithubFallbackButton
+@onready var close_feedback_button: Button = $FeedbackModal/Card/CloseFeedbackButton
 
 var _last_score: int = 0
 var _hints_faded: bool = false
@@ -87,6 +102,9 @@ var _base_offsets: Dictionary = {}
 var _licenses_populated: bool = false
 var _pending_verify_url: String = ""
 var _pending_user_code: String = ""
+var _last_countdown_sec: int = -1
+var _feedback_category: String = "bug"
+var _last_created_issue_url: String = ""
 
 func _ready():
 	hud.hide()
@@ -95,6 +113,7 @@ func _ready():
 	about_modal.hide()
 	leaderboard_modal.hide()
 	account_modal.hide()
+	feedback_modal.hide()
 	main_menu.show()
 
 	play_button.pressed.connect(_on_play_pressed)
@@ -109,8 +128,14 @@ func _ready():
 	sign_in_action_button.pressed.connect(_on_sign_in_action_pressed)
 	open_browser_button.pressed.connect(_on_open_browser_pressed)
 	copy_code_button.pressed.connect(_on_copy_code_pressed)
+	new_code_button.pressed.connect(_on_sign_in_action_pressed)
 	sign_out_button.pressed.connect(_on_sign_out_pressed)
 	close_account_button.pressed.connect(_on_close_account_pressed)
+	bug_category_button.pressed.connect(func(): set_feedback_category("bug"))
+	feedback_category_button.pressed.connect(func(): set_feedback_category("feedback"))
+	submit_feedback_button.pressed.connect(_on_submit_feedback_pressed)
+	open_github_fallback_button.pressed.connect(_on_open_github_fallback_pressed)
+	close_feedback_button.pressed.connect(_on_close_feedback_pressed)
 	report_bug_button.pressed.connect(_on_report_bug_pressed)
 	copy_diag_button.pressed.connect(_on_copy_diag_pressed)
 	support_button.pressed.connect(_on_support_pressed)
@@ -132,6 +157,18 @@ func _ready():
 	ScoreClient.device_flow_status.connect(_on_device_flow_status)
 	ScoreClient.leaderboard_loaded.connect(_on_leaderboard_loaded)
 	ScoreClient.auth_state_changed.connect(_on_ui_auth_state_changed)
+	ScoreClient.feedback_submitted.connect(_on_feedback_submitted)
+
+func _process(_delta: float) -> void:
+	if account_modal.visible and not _pending_user_code.is_empty():
+		var rem: int = ScoreClient.get_pending_remaining_sec()
+		if rem > 0 and rem != _last_countdown_sec:
+			_last_countdown_sec = rem
+			@warning_ignore("integer_division")
+			var mins: int = rem / 60
+			var secs: int = rem % 60
+			auth_status_label.modulate = Palette.get_accent()
+			auth_status_label.text = "WAITING FOR APPROVAL · %02d:%02d LEFT" % [mins, secs]
 
 func apply_theme_colors():
 	var accent: Color = Palette.get_accent()
@@ -155,8 +192,13 @@ func apply_theme_colors():
 	_style_button(sign_in_action_button, accent)
 	_style_button(open_browser_button, secondary)
 	_style_button(copy_code_button, secondary)
+	_style_button(new_code_button, accent)
 	_style_button(sign_out_button, Color(1.0, 0.35, 0.45))
 	_style_button(close_account_button, Color(0.65, 0.72, 0.88))
+	_style_button(submit_feedback_button, accent)
+	_style_button(open_github_fallback_button, secondary)
+	_style_button(close_feedback_button, Color(0.65, 0.72, 0.88))
+	_update_feedback_category_styles()
 	_style_button(report_bug_button, Color(1.0, 0.85, 0.35))
 	_style_button(copy_diag_button, secondary)
 	_style_button(support_button, Color(1.0, 0.87, 0.0))
@@ -175,6 +217,7 @@ func apply_theme_colors():
 	_style_panel(about_card, accent)
 	_style_panel(leaderboard_card, accent)
 	_style_panel(account_card, accent)
+	_style_panel(feedback_card, accent)
 
 	var pill_style := StyleBoxFlat.new()
 	pill_style.bg_color = Color(0.05, 0.06, 0.12, 0.75)
@@ -450,6 +493,8 @@ func update_account_state(signed_in: bool, handle: String, _global_best: int = 0
 		_refresh_account_modal()
 	if leaderboard_modal.visible:
 		leaderboard_signin_button.visible = not signed_in
+	if feedback_modal.visible:
+		_refresh_feedback_modal()
 
 ## Updates the Game Over card's online verification / rank status line.
 func set_game_over_online_status(text: String, color: Color) -> void:
@@ -465,22 +510,34 @@ func _refresh_account_modal() -> void:
 			ScoreClient.get_handle().to_upper(), best_str, rank_str
 		]
 		pairing_code_label.hide()
+		pairing_hint_label.hide()
 		open_browser_button.hide()
 		copy_code_button.hide()
+		new_code_button.hide()
 		sign_in_action_button.hide()
 		sign_out_button.show()
 		auth_status_label.modulate = Palette.get_accent()
 		auth_status_label.text = "ARCADE RUNS AUTO-VERIFY ON GAME OVER"
 	else:
-		account_info_label.text = "OPTIONAL: SIGN IN VIA BROWSER TO VERIFY & SUBMIT HIGH SCORES."
+		account_info_label.text = "SIGN IN VIA GITHUB TO VERIFY SCORES & SEND IN-APP FEEDBACK."
 		sign_out_button.hide()
-		sign_in_action_button.show()
-		sign_in_action_button.disabled = false
 		if _pending_user_code.is_empty():
+			sign_in_action_button.show()
+			sign_in_action_button.disabled = false
 			pairing_code_label.hide()
+			pairing_hint_label.hide()
 			open_browser_button.hide()
 			copy_code_button.hide()
+			new_code_button.hide()
 			auth_status_label.text = ""
+		else:
+			sign_in_action_button.hide()
+			pairing_code_label.show()
+			pairing_hint_label.text = "ON ANOTHER DEVICE, VISIT:\n" + ScoreClient.get_pending_short_url()
+			pairing_hint_label.show()
+			open_browser_button.show()
+			copy_code_button.show()
+			new_code_button.show()
 		if not ScoreClient.is_online_auth_supported():
 			sign_in_action_button.disabled = true
 			auth_status_label.modulate = Color(1.0, 0.85, 0.4)
@@ -531,23 +588,34 @@ func _on_sign_out_pressed() -> void:
 func _on_device_flow_started(user_code: String, verification_url: String, _expires_in: int) -> void:
 	_pending_user_code = user_code
 	_pending_verify_url = verification_url
+	_last_countdown_sec = -1
 	pairing_code_label.text = user_code
 	pairing_code_label.modulate = Color(1.0, 0.88, 0.35)
 	pairing_code_label.show()
+	pairing_hint_label.text = "ON ANOTHER DEVICE, VISIT:\n" + ScoreClient.get_pending_short_url()
+	pairing_hint_label.modulate = Color(0.85, 0.92, 1.0)
+	pairing_hint_label.show()
+	sign_in_action_button.hide()
 	open_browser_button.show()
 	copy_code_button.show()
+	new_code_button.show()
 
 func _on_device_flow_status(status: String, message: String) -> void:
 	if status == "approved":
 		_pending_user_code = ""
 		_pending_verify_url = ""
+		_last_countdown_sec = -1
 		auth_status_label.modulate = Color(0.45, 1.0, 0.65)
 	elif status == "error" or status == "denied" or status == "expired":
 		_pending_user_code = ""
 		_pending_verify_url = ""
+		_last_countdown_sec = -1
 		pairing_code_label.hide()
+		pairing_hint_label.hide()
 		open_browser_button.hide()
 		copy_code_button.hide()
+		new_code_button.hide()
+		sign_in_action_button.show()
 		auth_status_label.modulate = Color(1.0, 0.45, 0.5)
 	else:
 		auth_status_label.modulate = Palette.get_accent()
@@ -623,6 +691,114 @@ func build_bug_report_url() -> String:
 	var diag: String = build_diagnostics_text()
 	return "https://github.com/KasaLahtinen/Hexagon-Shooter/issues/new?template=bug_report.yml&environment=" + diag.uri_encode()
 
+## Returns the pre-filled GitHub Issue URL for gameplay/difficulty feedback.
+func build_feedback_url() -> String:
+	var ver: String = str(ProjectSettings.get_setting("application/config/version", "0.1.7"))
+	var info: String = "v%s, Best %s" % [ver, best_score_label.text.replace("BEST: ", "")]
+	return "https://github.com/KasaLahtinen/Hexagon-Shooter/issues/new?template=gameplay_feedback.yml&version=" + info.uri_encode()
+
+## Shows or hides the unified in-app Bug Report & Feedback modal.
+func set_feedback_visible(visible_state: bool) -> void:
+	feedback_modal.visible = visible_state
+	if visible_state:
+		_last_created_issue_url = ""
+		open_github_fallback_button.text = "OPEN ON GITHUB"
+		feedback_status_label.text = ""
+		_refresh_feedback_modal()
+
+## Returns true when the Bug Report & Feedback modal is currently visible.
+func is_feedback_visible() -> bool:
+	return feedback_modal.visible
+
+## Selects the active feedback category ("bug" or "feedback") and updates button highlights.
+func set_feedback_category(category: String) -> void:
+	var cat: String = "feedback" if category.strip_edges().to_lower() == "feedback" else "bug"
+	_feedback_category = cat
+	include_diag_check.button_pressed = (cat == "bug")
+	_update_feedback_category_styles()
+
+func _update_feedback_category_styles() -> void:
+	var accent: Color = Palette.get_accent()
+	var muted := Color(0.45, 0.52, 0.65)
+	if _feedback_category == "bug":
+		_style_button(bug_category_button, accent)
+		_style_button(feedback_category_button, muted)
+	else:
+		_style_button(bug_category_button, muted)
+		_style_button(feedback_category_button, accent)
+
+func _refresh_feedback_modal() -> void:
+	submit_feedback_button.disabled = false
+	if ScoreClient.is_signed_in():
+		feedback_identity_label.modulate = Palette.get_accent()
+		feedback_identity_label.text = "SENDING IN-APP AS @%s (VERIFIED GITHUB)" % ScoreClient.get_handle().to_upper()
+		submit_feedback_button.text = "SEND REPORT"
+	else:
+		feedback_identity_label.modulate = Color(1.0, 0.88, 0.45)
+		feedback_identity_label.text = "SIGN IN VIA GITHUB TO SEND IN-APP, OR USE OPEN ON GITHUB."
+		submit_feedback_button.text = "SIGN IN TO SEND"
+
+func _on_submit_feedback_pressed() -> void:
+	if not ScoreClient.is_signed_in():
+		set_feedback_visible(false)
+		set_about_visible(false)
+		set_account_visible(true)
+		return
+	var title_txt: String = feedback_title_input.text.strip_edges()
+	var msg_txt: String = feedback_message_input.text.strip_edges()
+	var local_err: String = ScoreClient.validate_feedback_locally(_feedback_category, title_txt, msg_txt)
+	if local_err == "title_length":
+		feedback_status_label.modulate = Color(1.0, 0.45, 0.5)
+		feedback_status_label.text = "SUMMARY MUST BE 4-100 CHARACTERS."
+		return
+	if local_err == "message_length":
+		feedback_status_label.modulate = Color(1.0, 0.45, 0.5)
+		feedback_status_label.text = "DETAILS MUST BE 10-2000 CHARACTERS."
+		return
+	var diag: String = build_diagnostics_text() if include_diag_check.button_pressed else ""
+	submit_feedback_button.disabled = true
+	feedback_status_label.modulate = Palette.get_accent()
+	feedback_status_label.text = "SENDING TO GITHUB ISSUES..."
+	ScoreClient.submit_feedback(_feedback_category, title_txt, msg_txt, diag)
+
+func _on_feedback_submitted(ok: bool, result: Dictionary) -> void:
+	submit_feedback_button.disabled = false
+	if not feedback_modal.visible:
+		return
+	if ok:
+		var num: int = int(result.get("issue_number", 0))
+		_last_created_issue_url = str(result.get("issue_url", ""))
+		feedback_title_input.text = ""
+		feedback_message_input.text = ""
+		feedback_status_label.modulate = Color(0.45, 1.0, 0.65)
+		feedback_status_label.text = "SENT! GITHUB ISSUE #%d CREATED." % num if num > 0 else "SENT! THANK YOU."
+		if num > 0 and not _last_created_issue_url.is_empty():
+			open_github_fallback_button.text = "VIEW ISSUE #%d" % num
+	else:
+		var reason: String = str(result.get("reason", "network_error"))
+		feedback_status_label.modulate = Color(1.0, 0.45, 0.5)
+		if reason == "session_expired":
+			feedback_status_label.text = "SESSION EXPIRED · PLEASE SIGN IN AGAIN."
+			_refresh_feedback_modal()
+		elif reason == "rate_limited":
+			feedback_status_label.text = "RATE LIMITED · TRY AGAIN LATER OR OPEN ON GITHUB."
+		elif reason == "feedback_unconfigured":
+			feedback_status_label.text = "IN-APP BRIDGE PENDING SETUP · USE OPEN ON GITHUB."
+		else:
+			feedback_status_label.text = "SEND FAILED (%s) · USE OPEN ON GITHUB." % reason.to_upper()
+
+func _on_open_github_fallback_pressed() -> void:
+	if not _last_created_issue_url.is_empty():
+		OS.shell_open(_last_created_issue_url)
+		return
+	DisplayServer.clipboard_set(build_diagnostics_text())
+	feedback_status_label.modulate = Color(1.0, 0.88, 0.4)
+	feedback_status_label.text = "DIAGNOSTICS COPIED · OPENING GITHUB..."
+	OS.shell_open(build_feedback_url() if _feedback_category == "feedback" else build_bug_report_url())
+
+func _on_close_feedback_pressed() -> void:
+	set_feedback_visible(false)
+
 ## Returns the Buy Me a Coffee support URL opened by the About modal's support button.
 func build_support_url() -> String:
 	return SUPPORT_URL
@@ -659,10 +835,7 @@ func _on_copy_diag_pressed() -> void:
 	copy_status_label.text = "DIAGNOSTICS COPIED TO CLIPBOARD"
 
 func _on_report_bug_pressed() -> void:
-	DisplayServer.clipboard_set(build_diagnostics_text())
-	copy_status_label.modulate = Color(1.0, 0.88, 0.4)
-	copy_status_label.text = "OPENING GITHUB ISSUE IN BROWSER..."
-	OS.shell_open(build_bug_report_url())
+	set_feedback_visible(true)
 
 func _on_support_pressed() -> void:
 	copy_status_label.modulate = Color(1.0, 0.87, 0.0)

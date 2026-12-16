@@ -10,6 +10,7 @@ signal device_flow_status(status: String, message: String)
 signal run_session_ready(run_id: String)
 signal score_submitted(accepted: bool, result: Dictionary)
 signal leaderboard_loaded(ok: bool, data: Dictionary, error_msg: String)
+signal feedback_submitted(ok: bool, result: Dictionary)
 
 const DEFAULT_API_BASE_URL: String = "https://scores.nekrodomos.eu"
 const ACCOUNT_PATH: String = "user://account.cfg"
@@ -25,6 +26,8 @@ var _global_best: int = 0
 var _global_rank: int = 0
 
 var _pending_device_code: String = ""
+var _pending_short_url: String = ""
+var _pending_expires_at_msec: int = 0
 var _poll_interval_sec: float = 3.0
 var _auth_op: String = ""
 
@@ -35,6 +38,7 @@ var _run_op: String = ""
 var _auth_http: HTTPRequest
 var _run_http: HTTPRequest
 var _board_http: HTTPRequest
+var _feedback_http: HTTPRequest
 var _poll_timer: Timer
 
 func _ready() -> void:
@@ -61,6 +65,13 @@ func _ready() -> void:
 	_board_http.use_threads = false
 	add_child(_board_http)
 	_board_http.request_completed.connect(_on_board_http_completed)
+
+	_feedback_http = HTTPRequest.new()
+	_feedback_http.name = "FeedbackHTTP"
+	_feedback_http.timeout = REQUEST_TIMEOUT_SEC
+	_feedback_http.use_threads = false
+	add_child(_feedback_http)
+	_feedback_http.request_completed.connect(_on_feedback_http_completed)
 
 	_poll_timer = Timer.new()
 	_poll_timer.name = "DevicePollTimer"
@@ -130,9 +141,23 @@ func cancel_device_sign_in() -> void:
 	if _poll_timer and not _poll_timer.is_stopped():
 		_poll_timer.stop()
 	_pending_device_code = ""
+	_pending_short_url = ""
+	_pending_expires_at_msec = 0
 	if _auth_op == "device" or _auth_op == "token":
 		_auth_http.cancel_request()
 		_auth_op = ""
+
+## Returns the short pairing URL (without scheme) for cross-device sign-in.
+func get_pending_short_url() -> String:
+	if not _pending_short_url.is_empty():
+		return _pending_short_url
+	return _api_base_url.replace("https://", "").replace("http://", "") + "/pair"
+
+## Returns remaining seconds before the active pairing code expires.
+func get_pending_remaining_sec() -> int:
+	if _pending_device_code.is_empty() or _pending_expires_at_msec <= 0:
+		return 0
+	return maxi(0, int(ceil(float(_pending_expires_at_msec - Time.get_ticks_msec()) / 1000.0)))
 
 ## Revokes the current session (best-effort) and clears local credentials immediately.
 func sign_out() -> void:
@@ -223,6 +248,46 @@ func fetch_leaderboard(limit: int = 20) -> void:
 	)
 	if err != OK:
 		leaderboard_loaded.emit(false, {}, "COULD NOT REACH SERVER")
+
+## Validates in-app bug report / gameplay feedback fields before sending.
+static func validate_feedback_locally(category: String, title: String, message: String) -> String:
+	var cat: String = category.strip_edges().to_lower()
+	if cat != "bug" and cat != "feedback":
+		return "invalid_category"
+	var t: String = title.strip_edges()
+	if t.length() < 4 or t.length() > 100:
+		return "title_length"
+	var m: String = message.strip_edges()
+	if m.length() < 10 or m.length() > 2000:
+		return "message_length"
+	return ""
+
+## Submits an authenticated in-app bug report or gameplay feedback entry to /v1/feedback.
+func submit_feedback(category: String, title: String, message: String, diagnostics: String = "") -> void:
+	if not is_signed_in():
+		feedback_submitted.emit(false, {"reason": "not_signed_in"})
+		return
+	var local_err: String = validate_feedback_locally(category, title, message)
+	if not local_err.is_empty():
+		feedback_submitted.emit(false, {"reason": local_err})
+		return
+	_feedback_http.cancel_request()
+	var payload := {
+		"category": category.strip_edges().to_lower(),
+		"title": title.strip_edges(),
+		"message": message.strip_edges(),
+		"diagnostics": diagnostics.strip_edges(),
+		"app_version": str(ProjectSettings.get_setting("application/config/version", "0.1.7")),
+		"platform": OS.get_name(),
+	}
+	var err: Error = _feedback_http.request(
+		_api_base_url + "/v1/feedback",
+		_auth_json_headers(),
+		HTTPClient.METHOD_POST,
+		JSON.stringify(payload)
+	)
+	if err != OK:
+		feedback_submitted.emit(false, {"reason": "network_error"})
 
 ## Computes the maximum achievable score for (matches, focus_matches) using MULTIPLIER_THRESHOLDS.
 static func compute_score_upper_bound(matches: int, focus_matches: int) -> int:
@@ -400,19 +465,22 @@ func _on_auth_http_completed(result: int, code: int, _headers: PackedStringArray
 		if code == 200 and data.has("device_code") and data.has("user_code"):
 			_pending_device_code = str(data["device_code"])
 			_poll_interval_sec = maxf(1.0, float(data.get("interval", 3)))
-			var verify_url: String = str(data.get("verification_uri_complete", data.get("verification_uri", _api_base_url + "/auth/verify")))
+			var short_uri: String = str(data.get("verification_uri", _api_base_url + "/pair"))
+			_pending_short_url = short_uri.replace("https://", "").replace("http://", "")
+			var verify_url: String = str(data.get("verification_uri_complete", _api_base_url + "/auth/verify"))
 			var user_code: String = str(data["user_code"])
 			var expires_in: int = int(data.get("expires_in", 600))
+			_pending_expires_at_msec = Time.get_ticks_msec() + expires_in * 1000
 			device_flow_started.emit(user_code, verify_url, expires_in)
-			device_flow_status.emit("pending", "WAITING FOR BROWSER APPROVAL...")
-			if not DisplayServer.get_name().to_lower().contains("headless"):
-				OS.shell_open(verify_url)
+			device_flow_status.emit("pending", "WAITING FOR APPROVAL...")
 			_poll_timer.start(_poll_interval_sec)
 		else:
 			device_flow_status.emit("error", "SIGN-IN UNAVAILABLE (HTTP %d)" % code)
 	elif op == "token":
 		if code == 200 and str(data.get("status", "")) == "approved":
 			_pending_device_code = ""
+			_pending_short_url = ""
+			_pending_expires_at_msec = 0
 			_access_token = str(data.get("access_token", ""))
 			var player: Dictionary = data.get("player", {}) if data.get("player", {}) is Dictionary else {}
 			_player_id = str(player.get("id", ""))
@@ -427,12 +495,18 @@ func _on_auth_http_completed(result: int, code: int, _headers: PackedStringArray
 			_poll_timer.start(_poll_interval_sec)
 		elif code == 403:
 			_pending_device_code = ""
+			_pending_short_url = ""
+			_pending_expires_at_msec = 0
 			device_flow_status.emit("denied", "SIGN-IN DENIED IN BROWSER")
 		elif code == 410 or code == 404:
 			_pending_device_code = ""
+			_pending_short_url = ""
+			_pending_expires_at_msec = 0
 			device_flow_status.emit("expired", "PAIRING CODE EXPIRED")
 		else:
 			_pending_device_code = ""
+			_pending_short_url = ""
+			_pending_expires_at_msec = 0
 			device_flow_status.emit("error", "SIGN-IN FAILED (HTTP %d)" % code)
 
 func _on_run_http_completed(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
@@ -477,6 +551,23 @@ func _on_board_http_completed(result: int, code: int, _headers: PackedStringArra
 		_global_rank = int(me_d.get("rank", _global_rank))
 		_save_account()
 	leaderboard_loaded.emit(true, parsed, "")
+
+func _on_feedback_http_completed(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS:
+		feedback_submitted.emit(false, {"reason": "network_error"})
+		return
+	var data: Dictionary = _parse_json_dict(body)
+	if (code == 200 or code == 201) and bool(data.get("ok", false)):
+		feedback_submitted.emit(true, data)
+	elif code == 401:
+		_handle_expired_session()
+		feedback_submitted.emit(false, {"reason": "session_expired"})
+	elif code == 429:
+		feedback_submitted.emit(false, {"reason": "rate_limited", "retry_after": int(data.get("retry_after", 60))})
+	elif code == 503:
+		feedback_submitted.emit(false, {"reason": str(data.get("error", "feedback_unconfigured"))})
+	else:
+		feedback_submitted.emit(false, {"reason": str(data.get("error", "http_%d" % code))})
 
 func _handle_expired_session() -> void:
 	_access_token = ""
