@@ -355,6 +355,32 @@ func _run_tests():
 	_assert(not synth.audio_suspended and paused, "NOTIFICATION_APPLICATION_RESUMED restores audio while keeping PauseMenu open")
 	paused = false
 
+	# Test clean project.godot, licensing/submission docs, About modal, diagnostics & Back closing About
+	var pg_text: String = FileAccess.get_file_as_string("res://project.godot")
+	_assert(pg_text.contains("config/version="), "project.godot defines application/config/version")
+	_assert(not pg_text.contains("_mcp_game_helper="), "Tracked project.godot is free of gitignored _mcp_game_helper autoload")
+	for doc_path in [
+		"res://THIRD_PARTY_LICENSES.md",
+		"res://CREDITS.md",
+		"res://docs/FDROID_SUBMISSION.md",
+		"res://.github/ISSUE_TEMPLATE/bug_report.yml"
+	]:
+		_assert(FileAccess.file_exists(doc_path), "Compliance/issue file exists: %s" % doc_path)
+
+	var diag: String = main.ui.build_diagnostics_text()
+	_assert(diag.contains("eu.nekrodomos.hexagonshooter") and diag.contains("viewport_size="), "About diagnostics snapshot includes package_id and viewport_size")
+	var bug_url: String = main.ui.build_bug_report_url()
+	_assert(bug_url.begins_with("https://github.com/KasaLahtinen/Hexagon-Shooter/issues/new?template=bug_report.yml&environment="), "Bug report URL pre-fills GitHub bug_report.yml template")
+	var lic_text: String = main.ui.build_licenses_text()
+	_assert(lic_text.contains("Godot Engine") and lic_text.contains("MIT"), "About licenses text includes Godot Engine MIT attribution")
+
+	main.game_active = false
+	main.ui.set_about_visible(true)
+	_assert(main.ui.is_about_visible(), "About modal opens cleanly")
+	main._last_back_msec = -1000
+	main.handle_back_request()
+	_assert(not main.ui.is_about_visible(), "Android Back closes About modal instead of quitting")
+
 	main.queue_free()
 	await process_frame
 	_finish()

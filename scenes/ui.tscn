@@ -262,6 +262,19 @@ text = "✦ FOCUS FACET: 2X SCORE & OVERFLOW HEAL
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="AboutButton" type="Button" parent="MainMenu"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -132.0
+offset_top = 28.0
+offset_right = -24.0
+offset_bottom = 82.0
+grow_horizontal = 0
+theme_override_font_sizes/font_size = 20
+text = "ABOUT"
+
 [node name="PauseMenu" type="Control" parent="."]
 visible = false
 layout_mode = 3
@@ -461,3 +474,131 @@ offset_bottom = 428.0
 grow_horizontal = 2
 theme_override_font_sizes/font_size = 24
 text = "MAIN MENU"
+
+[node name="AboutModal" type="Control" parent="."]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="AboutModal"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.02, 0.05, 0.86)
+
+[node name="Card" type="Panel" parent="AboutModal"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -310.0
+offset_top = -430.0
+offset_right = 310.0
+offset_bottom = 430.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="AboutTitle" type="Label" parent="AboutModal/Card"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -260.0
+offset_top = 24.0
+offset_right = 260.0
+offset_bottom = 68.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 34
+text = "HEXAGON SHOOTER"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="VersionLabel" type="Label" parent="AboutModal/Card"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -280.0
+offset_top = 72.0
+offset_right = 280.0
+offset_bottom = 100.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 18
+text = "v0.1.1 · eu.nekrodomos.hexagonshooter · MIT"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ReportBugButton" type="Button" parent="AboutModal/Card"]
+layout_mode = 0
+offset_left = 28.0
+offset_top = 116.0
+offset_right = 300.0
+offset_bottom = 172.0
+theme_override_font_sizes/font_size = 20
+text = "REPORT BUG"
+
+[node name="CopyDiagButton" type="Button" parent="AboutModal/Card"]
+layout_mode = 0
+offset_left = 320.0
+offset_top = 116.0
+offset_right = 592.0
+offset_bottom = 172.0
+theme_override_font_sizes/font_size = 20
+text = "COPY DIAGNOSTICS"
+
+[node name="CopyStatusLabel" type="Label" parent="AboutModal/Card"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -280.0
+offset_top = 176.0
+offset_right = 280.0
+offset_bottom = 202.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 15
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="LicensesHeading" type="Label" parent="AboutModal/Card"]
+layout_mode = 0
+offset_left = 28.0
+offset_top = 210.0
+offset_right = 592.0
+offset_bottom = 236.0
+theme_override_font_sizes/font_size = 16
+text = "OPEN-SOURCE LICENSES (GODOT & THIRD-PARTY)"
+
+[node name="LicensesText" type="RichTextLabel" parent="AboutModal/Card"]
+layout_mode = 0
+offset_left = 28.0
+offset_top = 242.0
+offset_right = 592.0
+offset_bottom = 768.0
+theme_override_font_sizes/normal_font_size = 14
+bbcode_enabled = false
+scroll_active = true
+selection_enabled = true
+
+[node name="CloseAboutButton" type="Button" parent="AboutModal/Card"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -140.0
+offset_top = 784.0
+offset_right = 140.0
+offset_bottom = 840.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 24
+text = "CLOSE"

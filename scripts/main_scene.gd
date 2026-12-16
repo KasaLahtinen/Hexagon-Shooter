@@ -653,6 +653,8 @@ func handle_back_request() -> void:
 			_on_pause_toggled(false)
 	elif ui.is_game_over_visible():
 		_on_main_menu_requested()
+	elif ui.is_about_visible():
+		ui.set_about_visible(false)
 	elif ui.is_main_menu_visible():
 		if not DisplayServer.get_name().to_lower().contains("headless"):
 			get_tree().quit()

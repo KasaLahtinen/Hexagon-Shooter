@@ -29,6 +29,16 @@ signal replay_tutorial
 @onready var theme_button: Button = $MainMenu/ThemeButton
 @onready var replay_tutorial_button: Button = $MainMenu/ReplayTutorialButton
 @onready var legend_label: Label = $MainMenu/LegendLabel
+@onready var about_button: Button = $MainMenu/AboutButton
+
+@onready var about_modal: Control = $AboutModal
+@onready var about_card: Panel = $AboutModal/Card
+@onready var about_version_label: Label = $AboutModal/Card/VersionLabel
+@onready var report_bug_button: Button = $AboutModal/Card/ReportBugButton
+@onready var copy_diag_button: Button = $AboutModal/Card/CopyDiagButton
+@onready var copy_status_label: Label = $AboutModal/Card/CopyStatusLabel
+@onready var licenses_text: RichTextLabel = $AboutModal/Card/LicensesText
+@onready var close_about_button: Button = $AboutModal/Card/CloseAboutButton
 
 @onready var pause_menu: Control = $PauseMenu
 @onready var pause_card: Panel = $PauseMenu/Card
@@ -47,16 +57,22 @@ signal replay_tutorial
 var _last_score: int = 0
 var _hints_faded: bool = false
 var _base_offsets: Dictionary = {}
+var _licenses_populated: bool = false
 
 func _ready():
 	hud.hide()
 	pause_menu.hide()
 	game_over_menu.hide()
+	about_modal.hide()
 	main_menu.show()
 
 	play_button.pressed.connect(_on_play_pressed)
 	theme_button.pressed.connect(_on_theme_pressed)
 	replay_tutorial_button.pressed.connect(_on_replay_tutorial_pressed)
+	about_button.pressed.connect(_on_about_pressed)
+	report_bug_button.pressed.connect(_on_report_bug_pressed)
+	copy_diag_button.pressed.connect(_on_copy_diag_pressed)
+	close_about_button.pressed.connect(_on_close_about_pressed)
 	pause_button.pressed.connect(_on_pause_pressed)
 	skip_tutorial_button.pressed.connect(_on_skip_tutorial_pressed)
 	resume_button.pressed.connect(_on_resume_pressed)
@@ -83,6 +99,10 @@ func apply_theme_colors():
 	_style_button(play_button, accent)
 	_style_button(theme_button, secondary)
 	_style_button(replay_tutorial_button, Color(0.65, 0.72, 0.88))
+	_style_button(about_button, Color(0.65, 0.72, 0.88))
+	_style_button(report_bug_button, Color(1.0, 0.85, 0.35))
+	_style_button(copy_diag_button, secondary)
+	_style_button(close_about_button, accent)
 	_style_button(pause_button, accent)
 	_style_button(skip_tutorial_button, Color(1.0, 0.88, 0.45))
 	_style_button(resume_button, accent)
@@ -93,6 +113,7 @@ func apply_theme_colors():
 
 	_style_panel(pause_card, accent)
 	_style_panel(game_over_card, Color(1.0, 0.22, 0.35))
+	_style_panel(about_card, accent)
 
 	var pill_style := StyleBoxFlat.new()
 	pill_style.bg_color = Color(0.05, 0.06, 0.12, 0.75)
@@ -260,7 +281,7 @@ func _cache_base_offsets() -> void:
 	var nodes: Array[Control] = [
 		score_label, combo_label, music_pill, message_label, slow_mo_bar,
 		pause_button, skip_tutorial_button, tutorial_banner,
-		title_label, best_score_label,
+		title_label, best_score_label, about_button,
 		touch_hint_label, legend_label
 	]
 	for node in nodes:
@@ -290,7 +311,7 @@ func apply_safe_area_insets(top_inset: float, bottom_inset: float) -> void:
 	var top_nodes: Array[Control] = [
 		score_label, combo_label, music_pill, message_label, slow_mo_bar,
 		pause_button, skip_tutorial_button, tutorial_banner,
-		title_label, best_score_label
+		title_label, best_score_label, about_button
 	]
 	for node in top_nodes:
 		if is_instance_valid(node) and _base_offsets.has(node):
@@ -315,6 +336,88 @@ func is_game_over_visible() -> bool:
 ## Returns true when the main menu is currently visible.
 func is_main_menu_visible() -> bool:
 	return main_menu.visible
+
+## Shows or hides the Main Menu About / Bug Report / Licenses modal.
+func set_about_visible(visible_state: bool) -> void:
+	if visible_state:
+		var ver: String = str(ProjectSettings.get_setting("application/config/version", "0.1.1"))
+		about_version_label.text = "v%s · eu.nekrodomos.hexagonshooter · MIT" % ver
+		copy_status_label.text = ""
+		if not _licenses_populated:
+			licenses_text.text = build_licenses_text()
+			_licenses_populated = true
+	about_modal.visible = visible_state
+
+## Returns true when the About modal is currently visible.
+func is_about_visible() -> bool:
+	return about_modal.visible
+
+## Builds a lightweight, non-PII diagnostic snapshot for bug reports.
+func build_diagnostics_text() -> String:
+	var ver: String = str(ProjectSettings.get_setting("application/config/version", "0.1.1"))
+	var renderer: String = str(ProjectSettings.get_setting("rendering/renderer/rendering_method", "mobile"))
+	var gpu: String = RenderingServer.get_video_adapter_name()
+	var win_sz: Vector2i = DisplayServer.window_get_size()
+	var vp_sz: Vector2 = get_viewport().get_visible_rect().size
+	var safe: Rect2i = DisplayServer.get_display_safe_area()
+	var lines: PackedStringArray = [
+		"app_version=%s" % ver,
+		"package_id=eu.nekrodomos.hexagonshooter",
+		"build_type=%s" % ("debug" if OS.is_debug_build() else "release"),
+		"os=%s" % OS.get_name(),
+		"arch=%s" % Engine.get_architecture_name(),
+		"godot=%s" % Engine.get_version_info().get("string", "4.8"),
+		"renderer=%s" % renderer,
+		"gpu=%s" % (gpu if not gpu.is_empty() else "unknown"),
+		"window_size=%dx%d" % [win_sz.x, win_sz.y],
+		"viewport_size=%dx%d" % [int(vp_sz.x), int(vp_sz.y)],
+		"dpi=%d" % DisplayServer.screen_get_dpi(),
+		"safe_area=(%d,%d,%d,%d)" % [safe.position.x, safe.position.y, safe.size.x, safe.size.y],
+		"touchscreen=%s" % str(DisplayServer.is_touchscreen_available()),
+	]
+	return "\n".join(lines)
+
+## Returns the pre-filled GitHub Issue URL for zero-permission in-app bug reporting.
+func build_bug_report_url() -> String:
+	var diag: String = build_diagnostics_text()
+	return "https://github.com/KasaLahtinen/Hexagon-Shooter/issues/new?template=bug_report.yml&environment=" + diag.uri_encode()
+
+## Builds combined Hexagon Shooter, asset, and Godot Engine third-party license text.
+func build_licenses_text() -> String:
+	var parts: PackedStringArray = [
+		"Hexagon Shooter — MIT License\nCopyright (c) 2025-2026 Kasa Lahtinen (nekrodomos.eu)",
+		"Audio: 100% procedural GDScript DSP synthesis (MIT).\nVisual Assets: Vectorized SVGs & theme artwork (CC0-1.0).",
+		"=== GODOT ENGINE LICENSE ===\n" + Engine.get_license_text(),
+		"=== BUNDLED THIRD-PARTY COMPONENTS ===",
+	]
+	for info in Engine.get_copyright_info():
+		var comp_name: String = str(info.get("name", ""))
+		var comp_parts: Array = info.get("parts", [])
+		var lic_names: PackedStringArray = []
+		for p in comp_parts:
+			var lic: String = str(p.get("license", ""))
+			if not lic.is_empty() and not lic_names.has(lic):
+				lic_names.append(lic)
+		if not comp_name.is_empty():
+			parts.append("- %s (%s)" % [comp_name, ", ".join(lic_names)])
+	return "\n\n".join(parts)
+
+func _on_about_pressed() -> void:
+	set_about_visible(true)
+
+func _on_close_about_pressed() -> void:
+	set_about_visible(false)
+
+func _on_copy_diag_pressed() -> void:
+	DisplayServer.clipboard_set(build_diagnostics_text())
+	copy_status_label.modulate = Palette.get_accent()
+	copy_status_label.text = "DIAGNOSTICS COPIED TO CLIPBOARD"
+
+func _on_report_bug_pressed() -> void:
+	DisplayServer.clipboard_set(build_diagnostics_text())
+	copy_status_label.modulate = Color(1.0, 0.88, 0.4)
+	copy_status_label.text = "OPENING GITHUB ISSUE IN BROWSER..."
+	OS.shell_open(build_bug_report_url())
 
 func _unhandled_input(event: InputEvent) -> void:
 	var is_back_key: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_BACK

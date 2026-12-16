@@ -51,8 +51,15 @@ Hexagon-Shooter/
 │   └── verify_game.gd         # Automated headless verification suite (104 assertions)
 ├── fastlane/metadata/android/ # F-Droid store metadata & changelogs
 ├── scripts/dev/
-│   └── export_android.sh      # Clean staging APK export script (strips editor-only addons)
+│   ├── export_android.sh      # Clean staging APK export script
+│   ├── export_linux.sh        # Clean staging Linux x86_64 export script
+│   ├── generate_keystores.sh  # Offline release/repo keystore generator
+│   └── toggle_mcp.py          # Enable/disable local godot_ai MCP in project.godot
+├── docs/
+│   └── FDROID_SUBMISSION.md   # IzzyOnDroid & Official F-Droid (fdroiddata) submission guide
 ├── export_presets.cfg         # Android Debug, Release arm64-v8a / armeabi-v7a, Linux presets
+├── THIRD_PARTY_LICENSES.md    # Godot Engine (MIT) & bundled FOSS library notices
+├── CREDITS.md                 # Code, procedural audio & asset provenance (MIT / CC0-1.0)
 ├── LICENSE                    # MIT License
 └── project.godot            # 720x1280 portrait mobile config, HDR 2D, GLES3 fallback, Back/lifecycle handling
 ```
@@ -70,7 +77,7 @@ godot --headless --path . --quit-after 60
 
 * **Package ID:** `eu.nekrodomos.hexagonshooter` · **License:** MIT · **Permissions:** None
 * **Rendering:** Vulkan `mobile` (`hdr_2d=true`) with automatic OpenGL ES 3.0 fallback (`fallback_to_opengl3=true`)
-* **Mobile Lifecycle:** Portrait orientation lock, display cutout / gesture-bar safe-area HUD padding, automatic pause + `SynthEngine` suspension when backgrounded, and Android Back (`KEY_BACK` / `ui_cancel` / `NOTIFICATION_WM_GO_BACK_REQUEST`) navigation.
+* **Mobile Lifecycle:** Portrait orientation lock, display cutout / gesture-bar safe-area HUD padding, automatic pause + `SynthEngine` suspension when backgrounded, Android Back (`KEY_BACK` / `ui_cancel` / `NOTIFICATION_WM_GO_BACK_REQUEST`) navigation, and a zero-permission **Main Menu → About** modal with **Report Bug** (pre-filled GitHub Issue), **Copy Diagnostics**, and runtime **Open-Source Licenses** (`Engine.get_license_text()`).
 
 ### Exporting APKs Locally
 

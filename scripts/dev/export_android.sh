@@ -67,6 +67,22 @@ tar -C "$REPO_ROOT" \
 
 python3 "$SCRIPT_DIR/strip_dev_plugins.py" "$STAGE_DIR/project.godot"
 
+# Inject VERSION_NAME into staged project.godot application/config/version when set
+if [[ -n "${VERSION_NAME:-}" ]]; then
+  python3 - "$STAGE_DIR/project.godot" "$VERSION_NAME" <<'PY'
+import re, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+ver = sys.argv[2]
+txt = p.read_text(encoding="utf-8")
+if re.search(r'(?m)^config/version=', txt):
+    txt = re.sub(r'(?m)^config/version=.*$', f'config/version="{ver}"', txt)
+else:
+    txt = txt.replace("[application]\n", f'[application]\n\nconfig/version="{ver}"\n', 1)
+p.write_text(txt, encoding="utf-8")
+PY
+fi
+
 # Apply version / release keystore overrides ONLY inside $STAGE_DIR/export_presets.cfg
 python3 - "$STAGE_DIR/export_presets.cfg" "$PRESET_NAME" <<'PY'
 import os

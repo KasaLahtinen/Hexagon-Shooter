@@ -1,0 +1,48 @@
+name: Bug Report
+description: Report a crash, touch/control issue, or visual/audio bug (can be pre-filled from Main Menu -> About -> Report Bug)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: device_type
+    attributes:
+      label: Platform / Device
+      options:
+        - Android (Physical Phone / Tablet)
+        - Android Virtual Device (AVD)
+        - Linux Desktop
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Diagnostics Snapshot (auto-filled by in-app Report Bug)
+      description: Paste or verify the snapshot from Main Menu -> About -> Copy Diagnostics.
+      placeholder: |
+        app_version=0.1.1
+        package_id=eu.nekrodomos.hexagonshooter
+        renderer=...
+    validations:
+      required: false
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open game and tap PLAY...
+        2. Reach x3 multiplier...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual Behavior
+    validations:
+      required: true
