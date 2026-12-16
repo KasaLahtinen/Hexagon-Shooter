@@ -22,39 +22,75 @@ This document tracks licensing compliance and provides ready-to-submit manifests
 
 IzzyOnDroid distributes upstream CI-signed APKs directly from GitHub Releases without recompiling Godot from source, making it the fastest mainstream F-Droid channel while keeping your release signing key (`D2:3E:54:42:02:4C:6E:B3:DA:9E:35:51:E1:4C:2E:42:78:07:D1:A6:45:07:7D:AA:64:BE:71:54:36:BC:3C:DB`) consistent with `fdroid.nekrodomos.eu`.
 
-File an inclusion issue at `https://codeberg.org/IzzyOnDroid/repodata/issues` (IzzyOnDroid migrated from the archived GitLab tracker to Codeberg):
+File an **App Inclusion Request** at `https://codeberg.org/IzzyOnDroid/repodata/issues/new/choose` (matches `.forgejo/issue_template/app-inclusion-request.yaml`):
 
-- **Issue Title:** `Include eu.nekrodomos.hexagonshooter (Hexagon Shooter)`
+- **Issue Title:** `[AppRequest] Hexagon Shooter`
+- **Guidelines (check all 4):**
+  - `[x]` I am the developer of the app.
+  - `[x]` The app complies with the App Inclusion Policy.
+  - `[x]` The app is not already listed in the repo or issue tracker.
+  - `[x]` The Fastlane folder is available in the app's repo.
 
-```markdown
-## App submission: Hexagon Shooter
+### App meta-data
+- **Link to the source code:** `https://github.com/KasaLahtinen/Hexagon-Shooter`
+- **Link to app in another app store:** `https://fdroid.nekrodomos.eu/`
+- **License used:** `MIT`
+- **Categories:** `Games`
+- **Summary:**
+  ```text
+  Rhythm-driven arcade hexagon defender with evolving procedural synth and hybrid 2D/3D overdrive.
+  ```
+- **Description:**
+  ```text
+  Hexagon Shooter is an offline, ad-free, rhythm-driven arcade defense game built with Godot.
 
-* **App name:** Hexagon Shooter
-* **Package / App ID:** `eu.nekrodomos.hexagonshooter`
-* **License:** MIT (artwork & audio assets CC0-1.0 / MIT in `CREDITS.md`; Godot Engine MIT + bundled notices documented in `THIRD_PARTY_LICENSES.md` and viewable in-app via Main Menu -> About -> Open-Source Licenses)
-* **Source code:** https://github.com/KasaLahtinen/Hexagon-Shooter
-* **Releases page:** https://github.com/KasaLahtinen/Hexagon-Shooter/releases
+  Features:
+  - Radial 3-Ring Shifting: Tap the center or swipe vertically to cycle your 3 concentric hexagonal rings (Inside -> Outside).
+  - Outer-Ring Spring Rotation: Tap Left or Right to snap-rotate the outermost ring by 60 degrees and line up the glowing Focus Facet for 2x score and overflow healing.
+  - Evolving 5-Tier Procedural Synth: A sample-accurate 64-step sequencer (Am -> F -> C -> G) evolves across 5 intensity tiers (PULSE to OVERDRIVE) as your combo climbs, locking enemy spawns to the beat.
+  - Hybrid 2D/3D Overdrive Stage: At x3-x5 multipliers, the arena smoothly shifts into a tilted 3D neon stage while keeping all hitboxes crisp in 2D.
+  - Privacy-First: Zero ads, zero trackers, and zero Android permissions required.
+  ```
 
-### Release URL pattern
-Signed per-ABI APKs attached to each GitHub Release tag (`v*.*.*`):
-```
-https://github.com/KasaLahtinen/Hexagon-Shooter/releases/download/v%v/hexagon-shooter-%v-arm64-v8a.apk
-https://github.com/KasaLahtinen/Hexagon-Shooter/releases/download/v%v/hexagon-shooter-%v-armeabi-v7a.apk
-```
-*(Both single-ABI APKs are under IzzyOnDroid's 30 MB limit.)*
+### Technical instructions
+- **Build instructions:**
+  ```text
+  Requires Godot 4.8-stable (Linux headless editor + Android export templates) and Android SDK (build-tools;36.1.0, platforms;android-36, cmdline-tools;latest):
 
-### Signing key SHA-256 fingerprint
-```
+  1. git clone https://github.com/KasaLahtinen/Hexagon-Shooter.git && cd Hexagon-Shooter
+  2. VERSION_NAME=0.1.2 VERSION_CODE=1022 ./scripts/dev/export_android.sh release-arm64
+  3. VERSION_NAME=0.1.2 VERSION_CODE=1021 ./scripts/dev/export_android.sh release-armv7
+
+  CI Release Workflow: https://github.com/KasaLahtinen/Hexagon-Shooter/blob/main/.github/workflows/release.yml
+  ```
+
+### AI Tools Usage
+- **Assistance Level:** `Substantial – Used throughout development` *(adjust to `Moderate` if preferred)*
+- **"AI" Tool(s):** `Google Antigravity (Gemini), Nano Banana`
+- **What did the tools help with, and how?:**
+  ```text
+  Refactored the existing Godot prototype for Android (safe-area UI insets, touch rotation fixes, hybrid 2D/3D overdrive stage, headless verification test suite, About/Licenses modal), generated backdrop/icon assets (dedicated CC0-1.0 in CREDITS.md), and configured GitHub Actions CI/CD and Fastlane metadata.
+  ```
+- **AI Accountability (check both if applicable):**
+  - `[x]` The human developer(s) reviewed and edited all "AI"-generated outputs
+  - `[x]` The human developer(s) ran manual tests and manually verified all changes
+
+### Further Notices
+```text
+Package ID: eu.nekrodomos.hexagonshooter
+
+GitHub Releases (signed per-ABI APKs, both under 30 MB):
+- https://github.com/KasaLahtinen/Hexagon-Shooter/releases/download/v%v/hexagon-shooter-%v-arm64-v8a.apk (27.31 MB in v0.1.2)
+- https://github.com/KasaLahtinen/Hexagon-Shooter/releases/download/v%v/hexagon-shooter-%v-armeabi-v7a.apk (28.89 MB in v0.1.2)
+
+Release signing key SHA-256 fingerprint (same key as https://fdroid.nekrodomos.eu/repo):
 D2:3E:54:42:02:4C:6E:B3:DA:9E:35:51:E1:4C:2E:42:78:07:D1:A6:45:07:7D:AA:64:BE:71:54:36:BC:3C:DB
-```
-*(Identical release signing key used on GitHub Releases and `https://fdroid.nekrodomos.eu/repo`, enabling seamless in-place updates.)*
 
-### Metadata & Fastlane
-* Fastlane metadata (`title.txt`, `short_description.txt`, `full_description.txt`, `changelogs/`, `icon.png`, `featureGraphic.png`, `phoneScreenshots/`) is maintained in-repo at `fastlane/metadata/android/en-US/`.
-
-### Additional Details / Policies
-* **Permissions & Trackers:** Zero Android permissions, zero ads, zero analytics/telemetry, completely offline-only.
-* **AI Assistance Disclosure:** AI coding/tooling assistants were used during development and refactoring; all source code is human-reviewed MIT-licensed code, and all game artwork assets are dedicated `CC0-1.0` in `CREDITS.md`.
+Licensing & Privacy:
+- App code: MIT (LICENSE)
+- Engine & bundled FOSS notices: Godot Engine 4.8 (MIT) + THIRD_PARTY_LICENSES.md, viewable at runtime in Main Menu -> About -> Open-Source Licenses
+- Artwork & audio: CC0-1.0 / MIT documented in CREDITS.md
+- Zero Android permissions, zero ads, zero trackers, offline-only.
 ```
 
 ---
