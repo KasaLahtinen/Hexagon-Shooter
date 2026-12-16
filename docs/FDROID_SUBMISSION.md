@@ -106,10 +106,11 @@ Verified canonical `metadata/eu.nekrodomos.hexagonshooter.yml` (formatted with `
 
 ```yaml
 Categories:
-  - Games
+  - Action Game
+  - Shooter Game
 License: MIT
 AuthorName: Kasa Lahtinen
-WebSite: https://nekrodomos.eu
+WebSite: https://hexagon.nekrodomos.eu
 SourceCode: https://github.com/KasaLahtinen/Hexagon-Shooter
 IssueTracker: https://github.com/KasaLahtinen/Hexagon-Shooter/issues
 Changelog: https://github.com/KasaLahtinen/Hexagon-Shooter/releases
@@ -212,7 +213,7 @@ Builds:
         "Android Release arm64-v8a" build/android/hexagon-shooter-0.1.6-arm64-v8a.apk
 
 AutoUpdateMode: None
-UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
+UpdateCheckMode: None
 CurrentVersion: 0.1.6
 CurrentVersionCode: 1062
 ```

@@ -1,0 +1,4 @@
+- Added opt-in Global High Score system (scores.nekrodomos.eu) with GitHub OAuth browser device sign-in.
+- Added server-side anti-cheat verification (single-use run sessions, SHA-256 telemetry digest, multiplier & physics ceilings).
+- Added Global Leaderboard and Account modals on the Main Menu while keeping gameplay 100% offline-by-default.
+- Enabled mbedTLS HTTPS and INTERNET permission (only used when signing in or viewing the leaderboard).

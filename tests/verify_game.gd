@@ -504,7 +504,7 @@ func _run_tests():
 	_assert(sc != null, "ScoreClient autoload is active")
 	if sc != null:
 		_assert(sc.process_mode == Node.PROCESS_MODE_ALWAYS, "ScoreClient uses PROCESS_MODE_ALWAYS for Game Over HTTP requests")
-		_assert(sc.get_api_base_url() == "https://scores.nekrodomos.eu", "ScoreClient defaults to https://scores.nekrodomos.eu")
+		_assert(sc.DEFAULT_API_BASE_URL == "https://scores.nekrodomos.eu", "ScoreClient defaults to https://scores.nekrodomos.eu")
 		_assert(not sc.is_signed_in(), "ScoreClient starts signed out with zero startup network calls")
 
 		var d1: String = sc.compute_run_digest("run-1", "nonce-1", 100, 5, 4, 5, 1, 1, 12.5)
