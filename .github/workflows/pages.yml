@@ -6,6 +6,12 @@ on:
     paths:
       - "site/**"
       - "fastlane/metadata/android/en-US/images/**"
+      - "project.godot"
+      - "export_presets.cfg"
+      - "scenes/**"
+      - "scripts/**"
+      - "assets/**"
+      - "resources/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -18,9 +24,13 @@ concurrency:
   group: pages-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  GODOT_VERSION: "4.8-stable"
+  GODOT_TEMPLATES_DIR: "4.8.stable"
+
 jobs:
   deploy:
-    name: Build & Deploy Showcase Site
+    name: Build WebAssembly & Deploy Showcase Site
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -32,16 +42,56 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v6
 
-      - name: Assemble _site artifact
+      - name: Cache Godot headless binary
+        id: cache-godot
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/bin/godot
+          key: godot-linux-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot ${{ env.GODOT_VERSION }}
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.local/bin /tmp/godot-dl
+          curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o /tmp/godot-dl/godot.zip
+          unzip -q -o /tmp/godot-dl/godot.zip -d /tmp/godot-dl
+          mv "/tmp/godot-dl/Godot_v${GODOT_VERSION}_linux.x86_64" ~/.local/bin/godot
+          chmod +x ~/.local/bin/godot
+          rm -rf /tmp/godot-dl
+
+      - name: Cache slim Godot Web export template
+        id: cache-web-templates
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATES_DIR }}
+          key: godot-templates-web-${{ env.GODOT_VERSION }}
+
+      - name: Download slim Godot Web export template
+        if: steps.cache-web-templates.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR} /tmp/godot-tpl
+          curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz" -o /tmp/godot-tpl/templates.tpz
+          unzip -q -j -o /tmp/godot-tpl/templates.tpz \
+            "templates/web_nothreads_release.zip" \
+            "templates/version.txt" \
+            -d ~/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR}/
+          rm -rf /tmp/godot-tpl
+
+      - name: Assemble _site artifact & export WebAssembly preview
         run: |
           rm -rf _site
-          mkdir -p _site/assets/store
+          mkdir -p _site/assets/store _site/play
           cp -a site/. _site/
           rm -f _site/.gdignore
           cp -a fastlane/metadata/android/en-US/images/. _site/assets/store/
+          GODOT_BIN=~/.local/bin/godot OUT_DIR_OVERRIDE=_site/play ./scripts/dev/export_web.sh
           test -f _site/index.html
           test -f _site/CNAME
           test -f _site/assets/store/phoneScreenshots/1.png
+          test -f _site/play/index.html
+          test -f _site/play/index.js
+          test -f _site/play/index.wasm
+          test -f _site/play/index.pck
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5

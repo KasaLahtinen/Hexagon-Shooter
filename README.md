@@ -62,12 +62,14 @@ Hexagon-Shooter/
 │   ├── build_stripped_template.sh # Podman minimal Godot 4.8 Android template builder
 │   ├── export_android.sh      # Clean staging APK export script
 │   ├── export_linux.sh        # Clean staging Linux x86_64 export script
+│   ├── export_web.sh          # Clean staging single-threaded WebAssembly export script
 │   ├── generate_keystores.sh  # Offline release/repo keystore generator
 │   ├── godot_android_minimal.scons # Minimal GLES3-only SCons flags (~13-14 MiB APK/ABI)
 │   └── toggle_mcp.py          # Enable/disable local godot_ai MCP in project.godot
+├── site/                      # GitHub Pages showcase + lazy-loaded WebAssembly preview (`hexagon.nekrodomos.eu`)
 ├── docs/
 │   └── FDROID_SUBMISSION.md   # IzzyOnDroid & Official F-Droid (fdroiddata) submission guide
-├── export_presets.cfg         # Android Debug, Release arm64-v8a / armeabi-v7a, Linux presets
+├── export_presets.cfg         # Android Debug/Release, Linux, and single-threaded Web presets
 ├── THIRD_PARTY_LICENSES.md    # Godot Engine (MIT) & bundled FOSS library notices
 ├── CREDITS.md                 # Code, procedural audio & asset provenance (MIT / CC0-1.0)
 ├── LICENSE                    # MIT License
@@ -98,6 +100,16 @@ Requires Godot `4.8.stable` export templates (`~/.local/share/godot/export_templ
 ./scripts/dev/export_android.sh release-arm64  # arm64-v8a split  -> build/android/hexagon-shooter-arm64-v8a.apk
 ./scripts/dev/export_android.sh release-armv7  # armeabi-v7a split -> build/android/hexagon-shooter-armeabi-v7a.apk
 ```
+
+### Exporting WebAssembly Preview Locally
+
+Requires Godot `4.8.stable` export templates (`web_nothreads_release.zip` in `~/.local/share/godot/export_templates/4.8.stable/`):
+
+```bash
+./scripts/dev/export_web.sh    # Single-threaded WebGL 2 WASM -> build/web/index.html
+```
+
+The showcase site ([https://hexagon.nekrodomos.eu/](https://hexagon.nekrodomos.eu/), deployed by `.github/workflows/pages.yml`) builds `_site/play/` dynamically at deploy time and lazy-loads it inside the hero phone bezel when visitors click **Try Now!**.
 
 ### Android Virtual Device (AVD) + Device Hub
 

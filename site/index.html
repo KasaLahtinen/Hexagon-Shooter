@@ -91,13 +91,15 @@
     .btn:hover { transform: translateY(-1px); border-color: var(--cyan); }
     .btn.primary { border-color: var(--cyan); background: rgba(56, 242, 255, .14); color: #fff; }
     .btn.primary:hover { background: rgba(56, 242, 255, .24); }
+    .btn.try-now { border-color: var(--pink); background: rgba(255, 62, 127, .18); color: #fff; }
+    .btn.try-now:hover { background: rgba(255, 62, 127, .30); border-color: #ff77a8; }
     .btn.bmc { border-color: var(--gold); background: var(--gold); color: #111; }
     .btn.bmc:hover { filter: brightness(1.06); }
 
-    /* Phone Bezel Video */
+    /* Phone Bezel Video & Interactive Preview */
     .phone-wrap { display: flex; flex-direction: column; align-items: center; gap: .85rem; }
     .phone-frame {
-      width: min(300px, 82vw);
+      width: min(320px, 84vw);
       aspect-ratio: 9 / 16;
       border-radius: 30px;
       padding: 10px;
@@ -107,15 +109,28 @@
       position: relative;
       overflow: hidden;
     }
-    .phone-frame video {
-      width: 100%; height: 100%; object-fit: cover; border-radius: 21px; display: block; background: #05060c;
+    .phone-frame video,
+    .phone-frame .demo-frame {
+      width: 100%; height: 100%; object-fit: cover; border-radius: 21px; display: block; background: #05060c; border: 0;
     }
+    .phone-actions { display: flex; gap: .6rem; flex-wrap: wrap; justify-content: center; align-items: center; }
     .audio-btn {
       font-size: .85rem; padding: .48rem .95rem; border-radius: 999px;
       border: 1.5px solid var(--pink); background: rgba(255, 62, 127, .12); color: #ffd4e3;
       cursor: pointer; font-weight: 700; display: inline-flex; align-items: center; gap: .4rem;
     }
     .audio-btn.unmuted { border-color: var(--cyan); background: rgba(56, 242, 255, .16); color: #d8fbff; }
+    .demo-stop-btn {
+      font-size: .85rem; padding: .48rem .95rem; border-radius: 999px;
+      border: 1.5px solid var(--cyan); background: rgba(56, 242, 255, .14); color: #d8fbff;
+      cursor: pointer; font-weight: 700; display: none; align-items: center; gap: .4rem;
+    }
+    .demo-controls {
+      display: none; text-align: center; font-size: .8rem; color: var(--muted); max-width: 34ch; line-height: 1.4;
+      background: rgba(16, 20, 40, .82); border: 1px solid var(--border); border-radius: 12px; padding: .5rem .75rem;
+    }
+    .demo-controls strong { color: #d8fbff; }
+    .demo-controls a { color: var(--cyan); text-decoration: none; font-weight: 600; }
 
     /* Sections */
     section { padding: 2.6rem 0; }
@@ -226,6 +241,7 @@
         </p>
         <div class="cta-row">
           <a class="btn primary" href="https://fdroid.nekrodomos.eu/" target="_blank" rel="noopener">Get on F-Droid</a>
+          <button id="tryNowBtn" class="btn try-now" type="button">Try Now!</button>
           <a class="btn" href="https://github.com/KasaLahtinen/Hexagon-Shooter/releases/latest" target="_blank" rel="noopener">Latest Release</a>
           <a class="btn" href="https://github.com/KasaLahtinen/Hexagon-Shooter" target="_blank" rel="noopener">Source (MIT)</a>
           <a class="btn bmc" href="https://buymeacoffee.com/kasalahtinen" target="_blank" rel="noopener">
@@ -239,13 +255,20 @@
       </div>
 
       <div class="phone-wrap">
-        <div class="phone-frame">
+        <div id="phoneFrame" class="phone-frame">
           <video id="trailerVideo" poster="assets/poster.jpg" autoplay muted loop playsinline preload="metadata">
             <source src="assets/trailer.webm" type="video/webm">
             <source src="assets/trailer.mp4" type="video/mp4">
           </video>
         </div>
-        <button id="audioToggle" class="audio-btn" type="button">Unmute Synth Audio</button>
+        <div class="phone-actions">
+          <button id="audioToggle" class="audio-btn" type="button">Unmute Synth Audio</button>
+          <button id="stopDemoBtn" class="demo-stop-btn" type="button">Back to Trailer</button>
+        </div>
+        <div id="demoControls" class="demo-controls">
+          <strong>A / D</strong> or <strong>L / R Click</strong>: Rotate &middot; <strong>Space / Mid-Click</strong>: Shift &middot; <strong>Esc</strong>: Pause.<br>
+          For locked 60 FPS mobile play, grab the <a href="https://fdroid.nekrodomos.eu/" target="_blank" rel="noopener">F-Droid APK</a>.
+        </div>
       </div>
     </section>
 
@@ -369,8 +392,15 @@
       });
       document.getElementById("lightboxClose").addEventListener("click", function () { lightbox.classList.remove("open"); });
       lightbox.addEventListener("click", function (e) { if (e.target === lightbox) lightbox.classList.remove("open"); });
+      var demoActive = false;
+      var phoneFrame = document.getElementById("phoneFrame");
+      var tryNowBtn = document.getElementById("tryNowBtn");
+      var stopDemoBtn = document.getElementById("stopDemoBtn");
+      var demoControls = document.getElementById("demoControls");
+
       document.addEventListener("keydown", function (e) {
         if (e.key === "Escape") lightbox.classList.remove("open");
+        if (demoActive) return;
         if (e.key === "ArrowLeft") renderSlide(idx - 1);
         if (e.key === "ArrowRight") renderSlide(idx + 1);
       });
@@ -387,6 +417,60 @@
         } else {
           audioBtn.textContent = "Unmute Synth Audio";
           audioBtn.classList.remove("unmuted");
+        }
+      });
+
+      function startDemoPreview() {
+        if (demoActive) return;
+        demoActive = true;
+        video.pause();
+        video.muted = true;
+        video.style.display = "none";
+        audioBtn.textContent = "Unmute Synth Audio";
+        audioBtn.classList.remove("unmuted");
+        audioBtn.style.display = "none";
+
+        var frame = document.createElement("iframe");
+        frame.id = "demoFrame";
+        frame.className = "demo-frame";
+        frame.src = "play/index.html";
+        frame.title = "Hexagon Shooter interactive preview";
+        frame.allow = "autoplay";
+        frame.tabIndex = 0;
+        frame.addEventListener("load", function () {
+          try { frame.focus(); } catch (err) {}
+        });
+        phoneFrame.appendChild(frame);
+
+        stopDemoBtn.style.display = "inline-flex";
+        demoControls.style.display = "block";
+        tryNowBtn.textContent = "Stop Preview";
+        phoneFrame.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+
+      function stopDemoPreview() {
+        if (!demoActive) return;
+        demoActive = false;
+        var frame = document.getElementById("demoFrame");
+        if (frame) frame.remove();
+
+        video.style.display = "block";
+        video.play().catch(function () {});
+        audioBtn.style.display = "inline-flex";
+        stopDemoBtn.style.display = "none";
+        demoControls.style.display = "none";
+        tryNowBtn.textContent = "Try Now!";
+      }
+
+      tryNowBtn.addEventListener("click", function () {
+        if (demoActive) stopDemoPreview();
+        else startDemoPreview();
+      });
+      stopDemoBtn.addEventListener("click", stopDemoPreview);
+      phoneFrame.addEventListener("pointerdown", function () {
+        var frame = document.getElementById("demoFrame");
+        if (demoActive && frame) {
+          try { frame.focus(); } catch (err) {}
         }
       });
 

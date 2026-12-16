@@ -66,6 +66,7 @@ var core_danger: bool = false
 var slow_mo_active: bool = false
 var menu_mode: bool = true
 var audio_suspended: bool = false
+var _web_audio_unlocked: bool = false
 
 # Master filter state
 var master_cutoff: float = 0.18
@@ -93,15 +94,30 @@ func _ready():
 		voices.append(Voice.new())
 
 	player = AudioStreamPlayer.new()
+	player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	add_child(player)
 
 	var stream = AudioStreamGenerator.new()
 	stream.mix_rate = SAMPLE_HZ
-	stream.buffer_length = 0.10
+	stream.buffer_length = 0.20 if OS.has_feature("web") else 0.10
 	player.stream = stream
 	player.play()
 	playback = player.get_stream_playback()
 	_recompute_musical_targets()
+
+func _input(event: InputEvent) -> void:
+	if OS.has_feature("web") and not _web_audio_unlocked and not audio_suspended:
+		if (event is InputEventMouseButton or event is InputEventKey or event is InputEventScreenTouch) and event.is_pressed():
+			ensure_audio_started()
+			_web_audio_unlocked = true
+
+## Ensures the procedural audio player is active and its generator playback is bound (especially after Web autoplay unlock).
+func ensure_audio_started() -> void:
+	if not is_instance_valid(player):
+		return
+	if not player.playing:
+		player.play()
+	playback = player.get_stream_playback()
 
 func _process(delta: float):
 	if audio_suspended:

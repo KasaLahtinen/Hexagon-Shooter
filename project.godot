@@ -59,7 +59,12 @@ shift_rings={
 
 renderer/rendering_method="mobile"
 renderer/rendering_method.mobile="gl_compatibility"
+renderer/rendering_method.web="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 viewport/hdr_2d=true
 environment/defaults/default_clear_color="#08080f"
 rendering_device/fallback_to_opengl3=true
+
+[audio]
+
+general/default_playback_type.web=0

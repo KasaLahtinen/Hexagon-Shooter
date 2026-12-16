@@ -679,7 +679,7 @@ func handle_back_request() -> void:
 	elif ui.is_about_visible():
 		ui.set_about_visible(false)
 	elif ui.is_main_menu_visible():
-		if not DisplayServer.get_name().to_lower().contains("headless"):
+		if not DisplayServer.get_name().to_lower().contains("headless") and not OS.has_feature("web"):
 			get_tree().quit()
 
 func _load_highscore():

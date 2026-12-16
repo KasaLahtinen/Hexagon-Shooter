@@ -493,6 +493,12 @@ func _run_tests():
 	await create_timer(0.45).timeout
 	_assert(abs((hex.ring_nodes[0].rotation - r0_before) + (PI / 3.0)) < 0.05, "rotate_outer(-1) rotates Ring0 by -60 deg when Ring2 and Ring1 are gone")
 
+	# WebAssembly export & WebAudio regression checks
+	_assert(str(ProjectSettings.get_setting("rendering/renderer/rendering_method.web", "")) == "gl_compatibility", "Web renderer uses gl_compatibility (WebGL 2)")
+	_assert(int(ProjectSettings.get_setting("audio/general/default_playback_type.web", -1)) == 0, "Web default audio playback type is Stream (0)")
+	_assert(synth.player.playback_type == AudioServer.PLAYBACK_TYPE_STREAM, "SynthEngine player enforces PLAYBACK_TYPE_STREAM")
+	_assert(synth.has_method("ensure_audio_started"), "SynthEngine exposes ensure_audio_started() for Web autoplay unlock")
+
 	main.queue_free()
 	await process_frame
 	_finish()
