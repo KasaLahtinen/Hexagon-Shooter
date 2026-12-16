@@ -1,0 +1,40 @@
+{
+  "id": "synthwave",
+  "name": "Synthwave",
+  "visuals": {
+    "colors": ["#ff007f", "#00f0ff", "#ffe600"],
+    "bg_inner": "#1e082b",
+    "bg_outer": "#07020e",
+    "accent": "#ff007f"
+  },
+  "music": {
+    "bar_bass_hz": [73.42, 58.27, 43.65, 65.41],
+    "bar_chords_hz": [
+      [293.66, 349.23, 440.0, 523.25],
+      [233.08, 293.66, 349.23, 440.0],
+      [174.61, 220.0, 261.63, 329.63],
+      [261.63, 329.63, 392.0, 440.0]
+    ],
+    "arp_pattern": [0, 2, 1, 3, 2, 0, 3, 1],
+    "lead_steps": [0, 4, 7, 10, 12, 15],
+    "drum_steps": {
+      "kick": [0, 4, 8, 10, 12],
+      "snare": [4, 12],
+      "hat_closed": [2, 6, 10, 14],
+      "hat_offbeat": [1, 3, 5, 7, 9, 11, 13, 15]
+    },
+    "timbres": {
+      "bass_wave": 3,
+      "bass_cutoff_bias": 0.08,
+      "arp_wave": 0,
+      "arp_cutoff": 0.36,
+      "lead_wave": 4,
+      "lead_cutoff": 0.50,
+      "stab_wave": 3,
+      "stab_cutoff": 0.62,
+      "menu_bass_wave": 3,
+      "menu_pad_wave": 4
+    },
+    "master_filter_bias": 0.04
+  }
+}

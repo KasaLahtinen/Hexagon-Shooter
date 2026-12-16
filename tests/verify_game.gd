@@ -353,6 +353,36 @@ func _run_tests():
 			break
 	_assert(all_bounded, "SynthEngine DSP output stays bounded [-1, 1] and non-NaN across full 4-bar phrase")
 
+	# Test JSON theme files (resources/themes/*.json) & per-theme SynthEngine music profiles
+	var theme_names: Array = Palette.get_scheme_names()
+	_assert(theme_names.has("cyberpunk") and theme_names.has("synthwave") and theme_names.has("pastel"), "All 3 built-in JSON themes loaded from resources/themes/")
+	var seen_bass_roots: Dictionary = {}
+	var expected_tier_bpm: float = synth.target_bpm
+	for t_name in theme_names:
+		var t_path: String = "res://resources/themes/%s.json" % t_name
+		_assert(FileAccess.file_exists(t_path), "Theme JSON file exists: %s" % t_path)
+		var m_prof: Dictionary = Palette.get_music_profile(t_name)
+		_assert(not m_prof.is_empty(), "Theme '%s' provides a non-empty music profile" % t_name)
+		synth.apply_music_profile(m_prof)
+		var summary: Dictionary = synth.get_music_profile_summary()
+		var bass_arr: Array = summary.get("bar_bass_hz", [])
+		_assert(bass_arr.size() == 4, "Theme '%s' applied 4-bar bass progression" % t_name)
+		seen_bass_roots[str(bass_arr)] = true
+		_assert(is_equal_approx(synth.target_bpm, expected_tier_bpm), "Theme '%s' keeps gameplay BPM locked (%0.1f)" % [t_name, synth.target_bpm])
+		var theme_samples: Array[Vector2] = synth.step_sequencer_for_test(16)
+		var theme_bounded: bool = true
+		for ts in theme_samples:
+			if is_nan(ts.x) or is_nan(ts.y) or abs(ts.x) > 1.0 or abs(ts.y) > 1.0:
+				theme_bounded = false
+				break
+		_assert(theme_bounded, "Theme '%s' SynthEngine DSP output stays bounded [-1, 1]" % t_name)
+	_assert(seen_bass_roots.size() >= 3, "Each built-in theme defines a distinct bass/chord progression")
+	# Fallback safety on empty/invalid profile
+	synth.apply_music_profile({})
+	_assert(synth.get_music_profile_summary().get("bar_bass_hz", []).size() == 4, "Empty music profile falls back cleanly to default 4-bar progression")
+	# Restore active scheme profile
+	synth.apply_music_profile(Palette.get_music_profile())
+
 	# Test Android readiness: ProjectSettings, icons, metadata, audio suspend, safe area, and Back/pause lifecycle
 	_assert(int(ProjectSettings.get_setting("display/window/handheld/orientation", -1)) == 1, "Portrait handheld orientation locked (1)")
 	_assert(ProjectSettings.get_setting("application/config/quit_on_go_back", true) == false, "quit_on_go_back disabled for custom Android Back handling")

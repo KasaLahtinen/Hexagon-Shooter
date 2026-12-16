@@ -80,6 +80,7 @@ func _ready():
 
 	ui.update_theme_button(Palette.current_scheme)
 	ui.apply_theme_colors()
+	SynthEngine.apply_music_profile(Palette.get_music_profile())
 	ui.set_best_score(best_score)
 	ui.update_hud(score, combo, combo_multiplier)
 
@@ -270,6 +271,7 @@ func _on_change_theme():
 	var current_idx: int = schemes.find(Palette.current_scheme)
 	var next_idx: int = (current_idx + 1) % schemes.size()
 	Palette.current_scheme = schemes[next_idx]
+	SynthEngine.apply_music_profile(Palette.get_music_profile())
 	ui.update_theme_button(Palette.current_scheme)
 	ui.apply_theme_colors()
 	hexagon.update_colors(true)

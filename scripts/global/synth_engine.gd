@@ -18,7 +18,7 @@ const STEPS_PER_PHRASE: int = 64
 
 const TIER_NAMES: Array[String] = ["PULSE", "GROOVE", "DRIVE", "SURGE", "OVERDRIVE"]
 
-# Am -> F -> C -> G progression
+# Default Am -> F -> C -> G progression (used as fallback when a theme omits music fields)
 const BAR_BASS_HZ: Array[float] = [55.0, 43.65, 65.41, 49.00]
 const BAR_CHORDS_HZ: Array = [
 	[220.0, 261.63, 329.63, 392.0],   # Am7
@@ -27,6 +27,11 @@ const BAR_CHORDS_HZ: Array = [
 	[196.0, 246.94, 293.66, 392.0]    # G6
 ]
 const ARP_PATTERN: Array[int] = [0, 1, 2, 3, 2, 1, 3, 0]
+const DEFAULT_LEAD_STEPS: Array[int] = [0, 3, 6, 10, 14]
+const DEFAULT_KICK_MASK: int = (1 << 0) | (1 << 4) | (1 << 8) | (1 << 12)
+const DEFAULT_SNARE_MASK: int = (1 << 4) | (1 << 12)
+const DEFAULT_HAT_CLOSED_MASK: int = (1 << 2) | (1 << 6) | (1 << 10) | (1 << 14)
+const DEFAULT_HAT_OFFBEAT_MASK: int = (1 << 1) | (1 << 3) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 11) | (1 << 13) | (1 << 15)
 
 class Voice:
 	var active: bool = false
@@ -74,6 +79,27 @@ var target_master_cutoff: float = 0.18
 var master_lp_l: float = 0.0
 var master_lp_r: float = 0.0
 
+# Active Theme Music Profile (BPM & tempo curve remain locked across themes)
+var _bar_bass_hz: Array[float] = BAR_BASS_HZ.duplicate()
+var _bar_chords_hz: Array = BAR_CHORDS_HZ.duplicate(true)
+var _arp_pattern: Array[int] = ARP_PATTERN.duplicate()
+var _lead_mask: int = (1 << 0) | (1 << 3) | (1 << 6) | (1 << 10) | (1 << 14)
+var _kick_mask: int = DEFAULT_KICK_MASK
+var _snare_mask: int = DEFAULT_SNARE_MASK
+var _hat_closed_mask: int = DEFAULT_HAT_CLOSED_MASK
+var _hat_offbeat_mask: int = DEFAULT_HAT_OFFBEAT_MASK
+var _bass_wave: int = 3
+var _bass_cutoff_bias: float = 0.0
+var _arp_wave: int = 4
+var _arp_cutoff: float = 0.42
+var _lead_wave: int = 3
+var _lead_cutoff: float = 0.38
+var _stab_wave: int = 3
+var _stab_cutoff: float = 0.55
+var _menu_bass_wave: int = 4
+var _menu_pad_wave: int = 2
+var _master_filter_bias: float = 0.0
+
 # Queued step notifications emitted safely in _process
 var _pending_steps: Array[int] = []
 
@@ -103,6 +129,7 @@ func _ready():
 	player.stream = stream
 	player.play()
 	playback = player.get_stream_playback()
+	apply_music_profile(Palette.get_music_profile())
 	_recompute_musical_targets()
 
 func _input(event: InputEvent) -> void:
@@ -365,7 +392,7 @@ func _recompute_musical_targets():
 
 	if menu_mode:
 		target_bpm = 112.0
-		target_master_cutoff = 0.18
+		target_master_cutoff = clampf(0.18 + _master_filter_bias * 0.5, 0.12, 0.32)
 	else:
 		var tier_bpms: Array[float] = [118.0, 124.0, 132.0, 140.0, 150.0]
 		var extra_bpm: float = min(float(max(0, combo_level - 21)) * 0.4, 4.0) if intensity_tier == 4 else 0.0
@@ -375,7 +402,7 @@ func _recompute_musical_targets():
 			target_master_cutoff = 0.25
 		else:
 			var tier_cutoffs: Array[float] = [0.58, 0.70, 0.82, 0.92, 0.98]
-			target_master_cutoff = tier_cutoffs[intensity_tier]
+			target_master_cutoff = clampf(tier_cutoffs[intensity_tier] + _master_filter_bias, 0.40, 1.0)
 
 	if intensity_tier != old_tier and not menu_mode:
 		tier_changed.emit(intensity_tier, TIER_NAMES[intensity_tier])
@@ -402,6 +429,110 @@ func get_intensity_tier() -> int:
 
 func get_tier_name() -> String:
 	return TIER_NAMES[intensity_tier]
+
+## Applies a per-theme procedural music profile (chords, bass, arp, drum steps, waveforms, and filter bias).
+## Keeps BPM and the 5-tier tempo curve locked across themes for gameplay & leaderboard fairness.
+func apply_music_profile(profile: Dictionary) -> void:
+	_bar_bass_hz = BAR_BASS_HZ.duplicate()
+	var raw_bass: Variant = profile.get("bar_bass_hz", null)
+	if raw_bass is Array and raw_bass.size() == BARS_PER_PHRASE:
+		var valid_bass: Array[float] = []
+		for hz in raw_bass:
+			valid_bass.append(clampf(float(hz), 24.0, 440.0))
+		_bar_bass_hz = valid_bass
+
+	_bar_chords_hz = BAR_CHORDS_HZ.duplicate(true)
+	var raw_chords: Variant = profile.get("bar_chords_hz", null)
+	if raw_chords is Array and raw_chords.size() == BARS_PER_PHRASE:
+		var parsed_chords: Array = []
+		var chords_ok: bool = true
+		for raw_bar in raw_chords:
+			if not (raw_bar is Array) or raw_bar.size() < 4:
+				chords_ok = false
+				break
+			var bar_notes: Array[float] = []
+			for n in raw_bar:
+				bar_notes.append(clampf(float(n), 55.0, 2000.0))
+			parsed_chords.append(bar_notes)
+		if chords_ok:
+			_bar_chords_hz = parsed_chords
+
+	_arp_pattern = ARP_PATTERN.duplicate()
+	var raw_arp: Variant = profile.get("arp_pattern", null)
+	if raw_arp is Array and not raw_arp.is_empty():
+		var parsed_arp: Array[int] = []
+		for idx in raw_arp:
+			parsed_arp.append(clampi(int(idx), 0, 3))
+		_arp_pattern = parsed_arp
+
+	var default_lead_mask: int = _steps_to_mask(DEFAULT_LEAD_STEPS, 0)
+	_lead_mask = _steps_to_mask(profile.get("lead_steps", null), default_lead_mask)
+
+	var drums: Variant = profile.get("drum_steps", {})
+	if drums is Dictionary:
+		_kick_mask = _steps_to_mask(drums.get("kick", null), DEFAULT_KICK_MASK)
+		_snare_mask = _steps_to_mask(drums.get("snare", null), DEFAULT_SNARE_MASK)
+		_hat_closed_mask = _steps_to_mask(drums.get("hat_closed", null), DEFAULT_HAT_CLOSED_MASK)
+		_hat_offbeat_mask = _steps_to_mask(drums.get("hat_offbeat", null), DEFAULT_HAT_OFFBEAT_MASK)
+	else:
+		_kick_mask = DEFAULT_KICK_MASK
+		_snare_mask = DEFAULT_SNARE_MASK
+		_hat_closed_mask = DEFAULT_HAT_CLOSED_MASK
+		_hat_offbeat_mask = DEFAULT_HAT_OFFBEAT_MASK
+
+	var timbres: Variant = profile.get("timbres", {})
+	if timbres is Dictionary:
+		_bass_wave = _sanitize_wave(timbres.get("bass_wave", 3), 3)
+		_bass_cutoff_bias = clampf(float(timbres.get("bass_cutoff_bias", 0.0)), -0.25, 0.25)
+		_arp_wave = _sanitize_wave(timbres.get("arp_wave", 4), 4)
+		_arp_cutoff = clampf(float(timbres.get("arp_cutoff", 0.42)), 0.12, 0.95)
+		_lead_wave = _sanitize_wave(timbres.get("lead_wave", 3), 3)
+		_lead_cutoff = clampf(float(timbres.get("lead_cutoff", 0.38)), 0.12, 0.95)
+		_stab_wave = _sanitize_wave(timbres.get("stab_wave", 3), 3)
+		_stab_cutoff = clampf(float(timbres.get("stab_cutoff", 0.55)), 0.15, 0.98)
+		_menu_bass_wave = _sanitize_wave(timbres.get("menu_bass_wave", 4), 4)
+		_menu_pad_wave = _sanitize_wave(timbres.get("menu_pad_wave", 2), 2)
+	else:
+		_bass_wave = 3
+		_bass_cutoff_bias = 0.0
+		_arp_wave = 4
+		_arp_cutoff = 0.42
+		_lead_wave = 3
+		_lead_cutoff = 0.38
+		_stab_wave = 3
+		_stab_cutoff = 0.55
+		_menu_bass_wave = 4
+		_menu_pad_wave = 2
+
+	_master_filter_bias = clampf(float(profile.get("master_filter_bias", 0.0)), -0.18, 0.15)
+	_recompute_musical_targets()
+
+## Returns a lightweight snapshot of the active music profile for diagnostics and testing.
+func get_music_profile_summary() -> Dictionary:
+	return {
+		"bar_bass_hz": _bar_bass_hz.duplicate(),
+		"arp_pattern": _arp_pattern.duplicate(),
+		"bass_wave": _bass_wave,
+		"arp_wave": _arp_wave,
+		"lead_wave": _lead_wave,
+		"kick_mask": _kick_mask,
+		"master_filter_bias": _master_filter_bias
+	}
+
+static func _sanitize_wave(raw: Variant, fallback: int) -> int:
+	if raw == null:
+		return fallback
+	return clampi(int(raw), 0, 4)
+
+static func _steps_to_mask(raw_steps: Variant, fallback_mask: int) -> int:
+	if not (raw_steps is Array):
+		return fallback_mask
+	var mask: int = 0
+	for s in raw_steps:
+		var idx: int = int(s)
+		if idx >= 0 and idx < STEPS_PER_BAR:
+			mask |= (1 << idx)
+	return mask if mask != 0 else fallback_mask
 
 func _trigger_voice(
 		v_type: int,
@@ -457,32 +588,33 @@ func _assign_voice(
 
 func _play_step(step: int):
 	var step_in_bar: int = step % STEPS_PER_BAR
+	var step_bit: int = 1 << step_in_bar
 	var bar_idx: int = floori(float(step) / float(STEPS_PER_BAR)) % BARS_PER_PHRASE
-	var bass_hz: float = BAR_BASS_HZ[bar_idx]
-	var chord: Array = BAR_CHORDS_HZ[bar_idx]
+	var bass_hz: float = _bar_bass_hz[bar_idx]
+	var chord: Array = _bar_chords_hz[bar_idx]
 
 	if menu_mode:
 		if step_in_bar == 0 or step_in_bar == 8:
 			_play_kick(0.32)
 		if step_in_bar == 0:
-			_trigger_voice(4, bass_hz * 2.0, 1.0, 0.11, 0.99975, 0.16, false, -0.15)
-			_trigger_voice(2, chord[1], 1.0, 0.07, 0.99982, 0.25, false, 0.15)
+			_trigger_voice(_menu_bass_wave, bass_hz * 2.0, 1.0, 0.11, 0.99975, 0.16, false, -0.15)
+			_trigger_voice(_menu_pad_wave, float(chord[1]), 1.0, 0.07, 0.99982, 0.25, false, 0.15)
 		return
 
-	# 1. Kick on every quarter-note beat
-	if step_in_bar % 4 == 0:
+	# 1. Kick pattern
+	if (_kick_mask & step_bit) != 0:
 		_play_kick(0.55 if intensity_tier >= 2 else 0.48)
 
 	# 2. Snare / Clap (Tier 1+) + 4-bar turnaround fill on steps 60..63 (Tier 3+)
-	if intensity_tier >= 1 and (step_in_bar == 4 or step_in_bar == 12):
+	if intensity_tier >= 1 and (_snare_mask & step_bit) != 0:
 		_play_snare(0.24)
 	if intensity_tier >= 3 and step >= 60:
 		_play_snare(0.20 + float(step - 60) * 0.04)
 
 	# 3. Hi-hats
-	if intensity_tier >= 1 and step_in_bar % 4 == 2:
+	if intensity_tier >= 1 and (_hat_closed_mask & step_bit) != 0:
 		_play_hat(0.14, 0.25)
-	if intensity_tier >= 2 and step_in_bar % 2 == 1:
+	if intensity_tier >= 2 and (_hat_offbeat_mask & step_bit) != 0:
 		_play_hat(0.09, -0.25)
 	if intensity_tier >= 4 and step_in_bar % 2 == 0:
 		_play_hat(0.07, 0.45)
@@ -505,21 +637,21 @@ func _play_step(step: int):
 
 	# 5. Chord-tracking Arpeggio (Tier 2+)
 	if intensity_tier >= 2 and step_in_bar % 2 == 0:
-		var arp_idx: int = ARP_PATTERN[floori(float(step_in_bar) / 2.0) % ARP_PATTERN.size()]
-		var arp_freq: float = float(chord[arp_idx])
+		var arp_idx: int = _arp_pattern[floori(float(step_in_bar) / 2.0) % _arp_pattern.size()]
+		var arp_freq: float = float(chord[arp_idx % chord.size()])
 		var pan_pos: float = -0.35 if (step_in_bar % 4 == 0) else 0.35
-		_trigger_voice(4, arp_freq, 1.0, 0.11, 0.9992, 0.42, false, pan_pos)
+		_trigger_voice(_arp_wave, arp_freq, 1.0, 0.11, 0.9992, _arp_cutoff, false, pan_pos)
 
 	# 6. Upper Melodic Lead (Tier 3+)
-	if intensity_tier >= 3 and (step_in_bar == 0 or step_in_bar == 3 or step_in_bar == 6 or step_in_bar == 10 or step_in_bar == 14):
+	if intensity_tier >= 3 and (_lead_mask & step_bit) != 0:
 		var lead_idx: int = (step_in_bar + bar_idx) % chord.size()
 		var lead_freq: float = float(chord[lead_idx]) * 2.0
-		_trigger_voice(3, lead_freq, 1.0, 0.08, 0.99935, 0.38, false, 0.2)
+		_trigger_voice(_lead_wave, lead_freq, 1.0, 0.08, 0.99935, _lead_cutoff, false, 0.2)
 
 	# 7. Overdrive Downbeat Stabs (Tier 4)
 	if intensity_tier >= 4 and step_in_bar == 0:
-		_trigger_voice(3, float(chord[0]), 1.0, 0.10, 0.99945, 0.55, false, -0.45)
-		_trigger_voice(3, float(chord[2]), 1.0, 0.10, 0.99945, 0.55, false, 0.45)
+		_trigger_voice(_stab_wave, float(chord[0]), 1.0, 0.10, 0.99945, _stab_cutoff, false, -0.45)
+		_trigger_voice(_stab_wave, float(chord[2]), 1.0, 0.10, 0.99945, _stab_cutoff, false, 0.45)
 
 	# 8. Core Danger Tension Tick
 	if core_danger and step_in_bar % 2 == 1:
@@ -536,13 +668,13 @@ func _play_hat(amp: float = 0.12, pan: float = 0.0):
 	_trigger_voice(1, 0.0, 1.0, amp, 0.9965, 0.35, true, pan)
 
 func _play_bass(freq: float, amp: float = 0.18, cutoff: float = 0.42):
-	_trigger_voice(3, freq, 1.0, amp, 0.9992, cutoff, false, 0.0)
+	_trigger_voice(_bass_wave, freq, 1.0, amp, 0.9992, clampf(cutoff + _bass_cutoff_bias, 0.12, 0.95), false, 0.0)
 
 # --- Harmonized Gameplay SFX ---
 
 func play_match_sfx(is_focus: bool = false):
 	var bar_idx: int = floori(float(current_step) / float(STEPS_PER_BAR)) % BARS_PER_PHRASE
-	var chord: Array = BAR_CHORDS_HZ[bar_idx]
+	var chord: Array = _bar_chords_hz[bar_idx]
 	var base_freq: float = float(chord[combo_level % chord.size()]) * 2.0
 	_trigger_voice(2, base_freq, 1.0, 0.22, 0.99935, 0.95, false, -0.15)
 	_trigger_voice(4, base_freq * 1.5, 1.0, 0.11, 0.99925, 0.85, false, 0.15)
@@ -558,13 +690,13 @@ func play_rotate_sfx():
 
 func play_shift_sfx(color_idx: int = 0):
 	var bar_idx: int = floori(float(current_step) / float(STEPS_PER_BAR)) % BARS_PER_PHRASE
-	var chord: Array = BAR_CHORDS_HZ[bar_idx]
+	var chord: Array = _bar_chords_hz[bar_idx]
 	var freq: float = float(chord[color_idx % chord.size()])
 	_trigger_voice(4, freq, 1.00025, 0.14, 0.9988, 0.65, false, 0.0)
 
 func play_powerup_sfx():
 	var bar_idx: int = floori(float(current_step) / float(STEPS_PER_BAR)) % BARS_PER_PHRASE
-	var chord: Array = BAR_CHORDS_HZ[bar_idx]
+	var chord: Array = _bar_chords_hz[bar_idx]
 	_trigger_voice(2, float(chord[0]) * 2.0, 1.0003, 0.18, 0.9994, 0.95, false, -0.3)
 	_trigger_voice(2, float(chord[2]) * 2.0, 1.0003, 0.16, 0.9995, 0.95, false, 0.3)
 
@@ -574,7 +706,7 @@ func play_face_break_sfx():
 
 func play_dimension_shift_sfx(entering_3d: bool):
 	var bar_idx: int = floori(float(current_step) / float(STEPS_PER_BAR)) % BARS_PER_PHRASE
-	var chord: Array = BAR_CHORDS_HZ[bar_idx]
+	var chord: Array = _bar_chords_hz[bar_idx]
 	if entering_3d:
 		_trigger_voice(4, float(chord[0]), 1.00035, 0.18, 0.99945, 0.75, false, -0.35)
 		_trigger_voice(2, float(chord[2]) * 2.0, 1.00045, 0.16, 0.99950, 0.90, false, 0.35)
