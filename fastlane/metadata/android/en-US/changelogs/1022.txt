@@ -1,0 +1,4 @@
+- Added Main Menu -> About screen with scrollable Open-Source Licenses (Godot Engine + third-party notices), Copy Diagnostics, and zero-permission Bug Reporter link.
+- Added Fastlane store feature graphic and phone screenshots.
+- Optimized background texture compression so per-ABI APKs stay well under 30 MB.
+- Cleaned default project configuration for reproducible clean-clone builds.
