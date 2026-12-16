@@ -64,6 +64,7 @@ tar -C "$REPO_ROOT" \
   --exclude='build' \
   --exclude='fastlane' \
   --exclude='scripts/dev' \
+  --exclude='site' \
   -cf - . | tar -C "$STAGE_DIR" -xf -
 
 python3 "$SCRIPT_DIR/strip_dev_plugins.py" "$STAGE_DIR/project.godot"

@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hexagon Shooter — Beat-Synced 3-Ring Arcade Defense</title>
+  <meta name="description" content="Offline, ad-free, open-source beat-synced 3-ring arcade defender with 5-tier procedural synth and hybrid 2D/3D overdrive.">
+  <link rel="icon" type="image/png" href="assets/store/icon.png">
+  <style>
+    :root {
+      --bg: #070811;
+      --panel: #101428;
+      --panel-2: #0c0f1e;
+      --border: #263159;
+      --cyan: #38f2ff;
+      --pink: #ff3e7f;
+      --gold: #ffdd00;
+      --text: #eaf0ff;
+      --muted: #8e9ac0;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, sans-serif;
+      background:
+        radial-gradient(ellipse at 18% 0%, rgba(56, 242, 255, .13), transparent 50%),
+        radial-gradient(ellipse at 85% 12%, rgba(255, 62, 127, .12), transparent 45%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    a { color: var(--cyan); }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 1.25rem; }
+
+    /* Top Nav */
+    header {
+      border-bottom: 1px solid rgba(38, 49, 89, .65);
+      background: rgba(7, 8, 17, .85);
+      backdrop-filter: blur(10px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .nav {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 1rem; padding: .85rem 0; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: .75rem; text-decoration: none; color: #fff; font-weight: 800; letter-spacing: .04em; }
+    .brand img { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--border); }
+    .nav-links { display: flex; gap: 1.2rem; align-items: center; flex-wrap: wrap; font-size: .92rem; }
+    .nav-links a { text-decoration: none; color: var(--muted); font-weight: 600; }
+    .nav-links a:hover { color: var(--cyan); }
+
+    /* Hero */
+    .hero {
+      display: grid;
+      grid-template-columns: 1.15fr .85fr;
+      gap: 2.5rem;
+      align-items: center;
+      padding: 3.2rem 0 2.8rem;
+    }
+    @media (max-width: 860px) {
+      .hero { grid-template-columns: 1fr; text-align: center; padding-top: 2.2rem; }
+      .cta-row, .pill-row { justify-content: center; }
+    }
+    .pill-row { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .pill {
+      font-size: .78rem; font-weight: 700; letter-spacing: .04em;
+      padding: .24rem .68rem; border-radius: 999px;
+      border: 1px solid var(--border); background: rgba(16, 20, 40, .85); color: #cbefff;
+    }
+    .pill.accent { border-color: rgba(56, 242, 255, .5); color: var(--cyan); }
+    h1 {
+      margin: 0 0 .75rem;
+      font-size: clamp(2.1rem, 4.4vw, 3.25rem);
+      line-height: 1.08;
+      letter-spacing: .02em;
+      background: linear-gradient(90deg, #ffffff 0%, var(--cyan) 65%, #ff85b3 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .subtitle { color: #c7d2f0; font-size: 1.08rem; margin: 0 0 1.6rem; max-width: 56ch; }
+    .cta-row { display: flex; gap: .75rem; flex-wrap: wrap; align-items: center; }
+    .btn {
+      display: inline-flex; align-items: center; gap: .48rem;
+      border-radius: 12px; padding: .7rem 1.15rem; font-weight: 700; font-size: .95rem;
+      text-decoration: none; border: 1.5px solid var(--border); color: var(--text);
+      background: var(--panel); cursor: pointer; transition: transform .12s ease, border-color .15s ease, background .15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); border-color: var(--cyan); }
+    .btn.primary { border-color: var(--cyan); background: rgba(56, 242, 255, .14); color: #fff; }
+    .btn.primary:hover { background: rgba(56, 242, 255, .24); }
+    .btn.bmc { border-color: var(--gold); background: var(--gold); color: #111; }
+    .btn.bmc:hover { filter: brightness(1.06); }
+
+    /* Phone Bezel Video */
+    .phone-wrap { display: flex; flex-direction: column; align-items: center; gap: .85rem; }
+    .phone-frame {
+      width: min(300px, 82vw);
+      aspect-ratio: 9 / 16;
+      border-radius: 30px;
+      padding: 10px;
+      background: linear-gradient(155deg, #1b2447 0%, #0b0e1c 100%);
+      border: 2px solid #324278;
+      box-shadow: 0 22px 60px rgba(0, 0, 0, .65), 0 0 36px rgba(56, 242, 255, .15);
+      position: relative;
+      overflow: hidden;
+    }
+    .phone-frame video {
+      width: 100%; height: 100%; object-fit: cover; border-radius: 21px; display: block; background: #05060c;
+    }
+    .audio-btn {
+      font-size: .85rem; padding: .48rem .95rem; border-radius: 999px;
+      border: 1.5px solid var(--pink); background: rgba(255, 62, 127, .12); color: #ffd4e3;
+      cursor: pointer; font-weight: 700; display: inline-flex; align-items: center; gap: .4rem;
+    }
+    .audio-btn.unmuted { border-color: var(--cyan); background: rgba(56, 242, 255, .16); color: #d8fbff; }
+
+    /* Sections */
+    section { padding: 2.6rem 0; }
+    h2 { font-size: 1.55rem; margin: 0 0 .5rem; color: #fff; }
+    .section-lead { color: var(--muted); margin: 0 0 1.4rem; }
+
+    /* Slideshow */
+    .slideshow {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 1.25rem;
+    }
+    .slide-stage {
+      display: grid; grid-template-columns: auto 1fr auto; gap: 1rem; align-items: center;
+    }
+    .slide-nav {
+      width: 42px; height: 42px; border-radius: 50%; border: 1.5px solid var(--border);
+      background: var(--panel-2); color: #fff; font-size: 1.25rem; cursor: pointer;
+    }
+    .slide-nav:hover { border-color: var(--cyan); color: var(--cyan); }
+    .slide-viewport {
+      display: flex; flex-direction: column; align-items: center; gap: .85rem;
+    }
+    .slide-viewport img {
+      max-height: 540px; width: auto; max-width: 100%; border-radius: 16px;
+      border: 1.5px solid #2d3b6b; cursor: zoom-in;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
+    }
+    .slide-caption { text-align: center; color: #d7e3ff; font-weight: 600; font-size: .96rem; min-height: 1.5em; }
+    .thumbs {
+      display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; margin-top: 1rem;
+    }
+    .thumb {
+      padding: 0; border: 2px solid transparent; border-radius: 10px; background: none; cursor: pointer; opacity: .62;
+    }
+    .thumb img { height: 76px; width: auto; display: block; border-radius: 8px; }
+    .thumb.active { border-color: var(--cyan); opacity: 1; }
+
+    /* Feature Grid */
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1rem; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 1.15rem;
+    }
+    .card h3 { margin: 0 0 .45rem; font-size: 1.08rem; color: var(--cyan); }
+    .card p { margin: 0; font-size: .93rem; color: #cad6f5; }
+
+    /* F-Droid Setup Box */
+    .fdroid-box {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 1.35rem;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem;
+    }
+    @media (max-width: 720px) { .fdroid-box { grid-template-columns: 1fr; } }
+    .copy-row { display: flex; gap: .5rem; align-items: center; margin-top: .35rem; }
+    .copy-row code {
+      flex: 1; background: #060812; border: 1px solid #1d2647; border-radius: 8px;
+      padding: .55rem .7rem; font-size: .82rem; color: #b7f9ff; word-break: break-all;
+    }
+    .copy-btn {
+      padding: .52rem .8rem; border-radius: 8px; border: 1px solid var(--cyan);
+      background: rgba(56, 242, 255, .12); color: var(--cyan); font-weight: 700; font-size: .8rem; cursor: pointer;
+    }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed; inset: 0; background: rgba(4, 5, 12, .92); display: none;
+      align-items: center; justify-content: center; padding: 1.5rem; z-index: 50;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img { max-height: 92vh; max-width: 92vw; border-radius: 16px; border: 2px solid var(--cyan); }
+    .lightbox-close {
+      position: absolute; top: 1rem; right: 1.25rem; font-size: 1.7rem; background: none;
+      border: 1px solid var(--border); border-radius: 10px; color: #fff; padding: .2rem .65rem; cursor: pointer;
+    }
+
+    footer {
+      border-top: 1px solid var(--border); padding: 1.8rem 0 2.6rem; margin-top: 2rem;
+      color: var(--muted); font-size: .9rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#top">
+        <img src="assets/store/icon.png" alt="Hexagon Shooter icon">
+        <span>HEXAGON SHOOTER</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#screenshots">Screenshots</a>
+        <a href="#features">Features</a>
+        <a href="#install">F-Droid &amp; Downloads</a>
+        <a href="https://github.com/KasaLahtinen/Hexagon-Shooter" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top" class="wrap">
+    <section class="hero">
+      <div>
+        <div class="pill-row">
+          <span class="pill accent">MIT Open Source</span>
+          <span class="pill">0 Android Permissions</span>
+          <span class="pill">~13.6 MiB Stripped APK</span>
+          <span class="pill">Offline &amp; Ad-Free</span>
+        </div>
+        <h1>Beat-Synced 3-Ring Arcade Defense</h1>
+        <p class="subtitle">
+          Shift three concentric neon rings inside-out, snap-rotate your outer shield to the musical beat,
+          and trigger a tilted 3D Overdrive stage with procedural cracked-glass damage and a live 5-tier synth.
+        </p>
+        <div class="cta-row">
+          <a class="btn primary" href="https://fdroid.nekrodomos.eu/" target="_blank" rel="noopener">Get on F-Droid</a>
+          <a class="btn" href="https://github.com/KasaLahtinen/Hexagon-Shooter/releases/latest" target="_blank" rel="noopener">Latest Release</a>
+          <a class="btn" href="https://github.com/KasaLahtinen/Hexagon-Shooter" target="_blank" rel="noopener">Source (MIT)</a>
+          <a class="btn bmc" href="https://buymeacoffee.com/kasalahtinen" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/>
+              <line x1="6" x2="6" y1="2" y2="4"/><line x1="10" x2="10" y1="2" y2="4"/><line x1="14" x2="14" y1="2" y2="4"/>
+            </svg>
+            <span>Buy Me a Coffee</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="phone-wrap">
+        <div class="phone-frame">
+          <video id="trailerVideo" poster="assets/poster.jpg" autoplay muted loop playsinline preload="metadata">
+            <source src="assets/trailer.webm" type="video/webm">
+            <source src="assets/trailer.mp4" type="video/mp4">
+          </video>
+        </div>
+        <button id="audioToggle" class="audio-btn" type="button">Unmute Synth Audio</button>
+      </div>
+    </section>
+
+    <section id="screenshots">
+      <h2>In-Game Visuals &amp; Themes</h2>
+      <p class="section-lead">Swipe, click thumbnails, or tap any screenshot to inspect full-resolution 2D neon, 3D Overdrive, cracked-glass shaders, and themes.</p>
+      <div class="slideshow">
+        <div class="slide-stage">
+          <button class="slide-nav" id="prevSlide" type="button" aria-label="Previous screenshot">&#8249;</button>
+          <div class="slide-viewport">
+            <img id="activeSlideImg" src="assets/store/phoneScreenshots/1.png" alt="Hexagon Shooter screenshot">
+            <div id="activeSlideCaption" class="slide-caption"></div>
+          </div>
+          <button class="slide-nav" id="nextSlide" type="button" aria-label="Next screenshot">&#8250;</button>
+        </div>
+        <div id="slideThumbs" class="thumbs"></div>
+      </div>
+    </section>
+
+    <section id="features">
+      <h2>Core Gameplay &amp; Architecture</h2>
+      <p class="section-lead">Built with Godot 4.8 (GLES3) for locked 60 FPS on mobile devices.</p>
+      <div class="grid">
+        <article class="card">
+          <h3>Radial 3-Ring Shifting</h3>
+          <p>Tap the center or swipe vertically to cycle colors outward from the core (Inner → Middle → Outer → Inner).</p>
+        </article>
+        <article class="card">
+          <h3>Outermost-Ring Rotation</h3>
+          <p>Tap left/right to snap-rotate the outermost surviving ring ±60° and align the 2× Focus Facet for overflow healing.</p>
+        </article>
+        <article class="card">
+          <h3>5-Tier Procedural Synth</h3>
+          <p>24-voice real-time GDScript DSP sequencer (Am → F → C → G) evolving from PULSE (118 BPM) to OVERDRIVE (150+ BPM).</p>
+        </article>
+        <article class="card">
+          <h3>Hybrid 2D ↔ 3D Overdrive</h3>
+          <p>Transitions into a tilted metallic 3D stage at x3–x5 with Voronoi cracked-glass damage shaders while keeping 2D hitboxes crisp.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="install">
+      <h2>Install via Self-Hosted F-Droid Repo</h2>
+      <p class="section-lead">Signed split APKs for <code>arm64-v8a</code> and <code>armeabi-v7a</code>, plus Linux x86_64 builds on GitHub Releases.</p>
+      <div class="fdroid-box">
+        <div>
+          <strong>Repository URL</strong>
+          <div class="copy-row">
+            <code id="repoUrlCode">https://fdroid.nekrodomos.eu/repo</code>
+            <button class="copy-btn" type="button" data-copy="repoUrlCode">Copy</button>
+          </div>
+        </div>
+        <div>
+          <strong>Signing Certificate SHA-256 Fingerprint</strong>
+          <div class="copy-row">
+            <code id="fpCode">3E974FB8C11DA1B6FB4BBE33B7D326382A776CBE4DB35F634F025EF193A03322</code>
+            <button class="copy-btn" type="button" data-copy="fpCode">Copy</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot preview">
+    <button id="lightboxClose" class="lightbox-close" type="button" aria-label="Close">&times;</button>
+    <img id="lightboxImg" src="" alt="Expanded screenshot">
+  </div>
+
+  <footer class="wrap">
+    <span>Hexagon Shooter — MIT License · Copyright (c) 2025–2026 Kasa Lahtinen (<a href="https://nekrodomos.eu" target="_blank" rel="noopener">nekrodomos.eu</a>)</span>
+    <span>Zero ads · Zero trackers · Zero Android permissions</span>
+  </footer>
+
+  <script>
+    (function () {
+      var slides = [
+        { src: "assets/store/phoneScreenshots/1.png", caption: "Main Menu (Cyberpunk) — Crisp 3-ring neon armor and 2× Focus marker" },
+        { src: "assets/store/phoneScreenshots/2.png", caption: "2D Neon Action (x2 GROOVE) — Beat-synced lanes, particles, and 2D hairline damage cues" },
+        { src: "assets/store/phoneScreenshots/3.png", caption: "2D ↔ 3D Light-Wave Shift (x3 DRIVE) — Seamless transition into 3D Overdrive" },
+        { src: "assets/store/phoneScreenshots/4.png", caption: "3D Tactical Overdrive (x4 SURGE, Synthwave) — Beveled 3D rings and Voronoi cracked glass" },
+        { src: "assets/store/phoneScreenshots/5.png", caption: "3D MAX Overdrive (x5, 25° Tilt) — Homing seekers, curve shots, and golden power-up stars" },
+        { src: "assets/store/phoneScreenshots/6.png", caption: "Pastel Theme + Slow-Mo — Time dilation without slowing player controls" }
+      ];
+      var idx = 0;
+      var imgEl = document.getElementById("activeSlideImg");
+      var capEl = document.getElementById("activeSlideCaption");
+      var thumbsEl = document.getElementById("slideThumbs");
+      var lightbox = document.getElementById("lightbox");
+      var lightboxImg = document.getElementById("lightboxImg");
+
+      function renderSlide(nextIdx) {
+        idx = (nextIdx + slides.length) % slides.length;
+        imgEl.src = slides[idx].src;
+        imgEl.alt = slides[idx].caption;
+        capEl.textContent = slides[idx].caption;
+        var btns = thumbsEl.querySelectorAll(".thumb");
+        for (var i = 0; i < btns.length; i++) {
+          btns[i].classList.toggle("active", i === idx);
+        }
+      }
+
+      slides.forEach(function (s, i) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "thumb";
+        b.setAttribute("aria-label", "View screenshot " + (i + 1));
+        var im = document.createElement("img");
+        im.src = s.src;
+        im.alt = s.caption;
+        b.appendChild(im);
+        b.addEventListener("click", function () { renderSlide(i); });
+        thumbsEl.appendChild(b);
+      });
+
+      document.getElementById("prevSlide").addEventListener("click", function () { renderSlide(idx - 1); });
+      document.getElementById("nextSlide").addEventListener("click", function () { renderSlide(idx + 1); });
+      imgEl.addEventListener("click", function () {
+        lightboxImg.src = slides[idx].src;
+        lightbox.classList.add("open");
+      });
+      document.getElementById("lightboxClose").addEventListener("click", function () { lightbox.classList.remove("open"); });
+      lightbox.addEventListener("click", function (e) { if (e.target === lightbox) lightbox.classList.remove("open"); });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") lightbox.classList.remove("open");
+        if (e.key === "ArrowLeft") renderSlide(idx - 1);
+        if (e.key === "ArrowRight") renderSlide(idx + 1);
+      });
+      renderSlide(0);
+
+      var video = document.getElementById("trailerVideo");
+      var audioBtn = document.getElementById("audioToggle");
+      audioBtn.addEventListener("click", function () {
+        video.muted = !video.muted;
+        if (!video.muted) {
+          video.play().catch(function () {});
+          audioBtn.textContent = "Mute Synth Audio";
+          audioBtn.classList.add("unmuted");
+        } else {
+          audioBtn.textContent = "Unmute Synth Audio";
+          audioBtn.classList.remove("unmuted");
+        }
+      });
+
+      document.querySelectorAll(".copy-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var target = document.getElementById(btn.getAttribute("data-copy"));
+          if (!target) return;
+          navigator.clipboard.writeText(target.textContent).then(function () {
+            var old = btn.textContent;
+            btn.textContent = "Copied!";
+            setTimeout(function () { btn.textContent = old; }, 1400);
+          });
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

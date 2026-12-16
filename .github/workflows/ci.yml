@@ -12,6 +12,7 @@ on:
       - "fastlane/**"
       - ".github/FUNDING.yml"
       - ".github/ISSUE_TEMPLATE/**"
+      - "site/**"
   pull_request:
     paths-ignore:
       - "README.md"
@@ -22,6 +23,7 @@ on:
       - "fastlane/**"
       - ".github/FUNDING.yml"
       - ".github/ISSUE_TEMPLATE/**"
+      - "site/**"
   workflow_dispatch:
 
 concurrency:

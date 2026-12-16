@@ -1,6 +1,7 @@
 # Hexagon Shooter: Game Design Document
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-38f2ff?style=for-the-badge)](LICENSE)
+[![Website](https://img.shields.io/badge/Website-hexagon.nekrodomos.eu-ff3e7f?style=for-the-badge)](https://hexagon.nekrodomos.eu/)
 [![F-Droid Repo](https://img.shields.io/badge/F--Droid-fdroid.nekrodomos.eu-1976D2?style=for-the-badge&logo=f-droid&logoColor=white)](https://fdroid.nekrodomos.eu/)
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy_Me_A_Coffee-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/kasalahtinen)
 
