@@ -1,0 +1,4 @@
+- Seamless beveled 3D hexagon rings with flush mitered corners (eliminates jagged face joints).
+- Added spring-damped 3D physical impact bumps (whole-hexagon tilt/knockback + per-facet recoil on hit).
+- Outermost-ring rotation and Focus Facet now dynamically transfer inward (Ring2 -> Ring1 -> Ring0) if an outer ring is completely destroyed.
+- Shipped trimmed minimal GLES3 Android binaries (~13.6 MiB arm64 / ~14.6 MiB armv7).

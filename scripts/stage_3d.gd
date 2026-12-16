@@ -22,6 +22,7 @@ var PROJ_BEVEL_SHADER: Shader = preload("res://assets/projectile_3d_bevel.gdshad
 @onready var camera_pivot: Node3D = $SubViewport/World3D/CameraPivot
 @onready var camera_3d: Camera3D = $SubViewport/World3D/CameraPivot/Camera3D
 @onready var arena_floor: Node3D = $SubViewport/World3D/ArenaFloor3D
+@onready var hexagon_3d_root: Node3D = $SubViewport/World3D/Hexagon3D
 @onready var rings_3d_root: Node3D = $SubViewport/World3D/Hexagon3D/Rings3D
 @onready var ring_nodes_3d: Array[Node3D] = [
 	$SubViewport/World3D/Hexagon3D/Rings3D/Ring0,
@@ -46,6 +47,10 @@ var current_sway_deg: float = 0.0
 var target_sway_deg: float = 0.0
 var _transition_flash: float = 0.0
 var _time: float = 0.0
+var _bump_offset: Vector3 = Vector3.ZERO
+var _bump_vel: Vector3 = Vector3.ZERO
+var _bump_tilt: Vector2 = Vector2.ZERO
+var _bump_tilt_vel: Vector2 = Vector2.ZERO
 
 var _face_mirrors: Dictionary = {}       # 2D Face instance_id -> {mesh, mat, crest}
 var _proj_mirrors: Dictionary = {}       # 2D Projectile instance_id -> {node, mat, kind}
@@ -111,8 +116,53 @@ func reset_2d_immediately():
 	target_pitch_deg = 0.0
 	current_sway_deg = 0.0
 	target_sway_deg = 0.0
+	_bump_offset = Vector3.ZERO
+	_bump_vel = Vector3.ZERO
+	_bump_tilt = Vector2.ZERO
+	_bump_tilt_vel = Vector2.ZERO
+	if is_instance_valid(hexagon_3d_root):
+		hexagon_3d_root.position = Vector3.ZERO
+		hexagon_3d_root.rotation = Vector3.ZERO
+	for entry in _face_mirrors.values():
+		entry["bump_r"] = 0.0
+		entry["bump_r_vel"] = 0.0
+		entry["bump_y"] = 0.0
+		entry["bump_y_vel"] = 0.0
+		if is_instance_valid(entry["mesh"]):
+			entry["mesh"].position = entry["base_pos"]
 	_last_applied_blend = -1.0
 	_apply_blend_visibility()
+
+## Applies a spring-damped 3D physical impact impulse (whole-hexagon knockback/tilt + per-facet recoil).
+func trigger_hit_bump(hit_pos_2d: Vector2, is_mismatch: bool = false, is_focus: bool = false, face_node: Node = null) -> void:
+	var hit_dir: Vector2 = hit_pos_2d.normalized() if hit_pos_2d.length_squared() > 0.0001 else Vector2.RIGHT
+	var inward_3d := Vector3(-hit_dir.x, 0.0, -hit_dir.y)
+	var lat: float = 1.6
+	var vy: float = -0.7
+	var tilt: float = 0.65
+	var face_r: float = -0.9
+	var face_y: float = -1.1
+	if is_mismatch:
+		lat = 3.6
+		vy = -1.6
+		tilt = 1.75
+		face_r = -1.8
+		face_y = -2.2
+	elif is_focus:
+		lat = 2.2
+		vy = 1.4
+		tilt = 0.95
+		face_r = -1.1
+		face_y = 1.6
+
+	_bump_vel += inward_3d * lat + Vector3(0.0, vy, 0.0)
+	_bump_tilt_vel += Vector2(hit_dir.y, -hit_dir.x) * tilt
+	if face_node != null:
+		var fid: int = face_node.get_instance_id()
+		if _face_mirrors.has(fid):
+			var entry: Dictionary = _face_mirrors[fid]
+			entry["bump_r_vel"] += face_r
+			entry["bump_y_vel"] += face_y
 
 func _process(delta: float):
 	var prof_t0: int = Time.get_ticks_usec() if profiling_enabled else 0
@@ -201,12 +251,17 @@ func _build_3d_hexagon_faces():
 		var ring_2d: Node2D = hexagon_2d.ring_nodes[ring_idx]
 		var ring_3d: Node3D = ring_nodes_3d[ring_idx]
 		var height: float = RING_HEIGHTS[min(ring_idx, RING_HEIGHTS.size() - 1)]
+		var radii: Vector2 = hexagon_2d.ring_radii[ring_idx] if ring_idx < hexagon_2d.ring_radii.size() else Vector2(72.0, 96.0)
+		var r_in: float = radii.x * WORLD_SCALE
+		var r_out: float = radii.y * WORLD_SCALE
 
 		for face_2d in ring_2d.get_children():
-			var poly_2d: PackedVector2Array = face_2d.get_node("Polygon2D").polygon
+			var a0: float = float(face_2d.sector_index) * (PI / 3.0)
+			var a1: float = float(face_2d.sector_index + 1) * (PI / 3.0)
+			var base_pos := Vector3(face_2d.position.x * WORLD_SCALE, 0.0, face_2d.position.y * WORLD_SCALE)
 			var mesh_inst := MeshInstance3D.new()
-			mesh_inst.position = Vector3(face_2d.position.x * WORLD_SCALE, 0.0, face_2d.position.y * WORLD_SCALE)
-			mesh_inst.mesh = _extrude_quad_mesh(poly_2d, height)
+			mesh_inst.position = base_pos
+			mesh_inst.mesh = _build_seamless_facet_mesh(r_in, r_out, a0, a1, face_2d.position, height)
 
 			var mat := StandardMaterial3D.new()
 			mat.metallic = 0.62
@@ -231,35 +286,54 @@ func _build_3d_hexagon_faces():
 			crest.visible = face_2d.is_focus
 			mesh_inst.add_child(crest)
 
+			var mid_a: float = (a0 + a1) * 0.5
 			_face_mirrors[face_2d.get_instance_id()] = {
 				"face_2d": face_2d,
 				"mesh": mesh_inst,
 				"mat": mat,
-				"crest": crest
+				"crest": crest,
+				"base_pos": base_pos,
+				"radial_dir": Vector3(cos(mid_a), 0.0, sin(mid_a)),
+				"bump_r": 0.0,
+				"bump_r_vel": 0.0,
+				"bump_y": 0.0,
+				"bump_y_vel": 0.0
 			}
 
-func _extrude_quad_mesh(pts_2d: PackedVector2Array, height: float) -> ArrayMesh:
+func _build_seamless_facet_mesh(r_in: float, r_out: float, a0: float, a1: float, midpoint_2d: Vector2, height: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	if pts_2d.size() < 4:
-		return st.commit()
+	var bevel_h: float = minf(height * 0.28, 0.08)
+	var bevel_r: float = minf((r_out - r_in) * 0.22, 0.055)
+	var ox: float = midpoint_2d.x * WORLD_SCALE
+	var oz: float = midpoint_2d.y * WORLD_SCALE
 
-	var b: Array[Vector3] = []
-	var t: Array[Vector3] = []
-	for p in pts_2d:
-		var x: float = p.x * WORLD_SCALE
-		var z: float = p.y * WORLD_SCALE
-		b.append(Vector3(x, 0.0, z))
-		t.append(Vector3(x, height, z))
+	var c0: float = cos(a0)
+	var s0: float = sin(a0)
+	var c1: float = cos(a1)
+	var s1: float = sin(a1)
 
-	# Top cap
-	_add_quad(st, t[0], t[1], t[2], t[3])
-	# Bottom cap
-	_add_quad(st, b[3], b[2], b[1], b[0])
-	# 4 side walls
-	for i in range(4):
-		var j: int = (i + 1) % 4
-		_add_quad(st, b[i], b[j], t[j], t[i])
+	# 6-point beveled cross-section profile along miter rays a0 and a1
+	var profile_r: Array[float] = [r_out, r_out, r_out - bevel_r, r_in + bevel_r, r_in, r_in]
+	var profile_y: Array[float] = [0.0, height - bevel_h, height, height, height - bevel_h, 0.0]
+
+	var p0: Array[Vector3] = []
+	var p1: Array[Vector3] = []
+	for k in range(6):
+		p0.append(Vector3(c0 * profile_r[k] - ox, profile_y[k], s0 * profile_r[k] - oz))
+		p1.append(Vector3(c1 * profile_r[k] - ox, profile_y[k], s1 * profile_r[k] - oz))
+
+	st.set_smooth_group(1)
+	for k in range(6):
+		var kn: int = (k + 1) % 6
+		_add_quad(st, p0[k], p1[k], p1[kn], p0[kn])
+
+	# Flat-shaded sealed miter end-caps at a0 and a1 so broken gaps stay solid
+	st.set_smooth_group(-1)
+	_add_quad(st, p0[0], p0[1], p0[2], p0[5])
+	_add_quad(st, p0[2], p0[3], p0[4], p0[5])
+	_add_quad(st, p1[5], p1[2], p1[1], p1[0])
+	_add_quad(st, p1[5], p1[4], p1[3], p1[2])
 
 	st.generate_normals()
 	return st.commit()
@@ -316,12 +390,24 @@ func _build_arena_floor():
 func _sync_hexagon_3d(delta: float):
 	if not is_instance_valid(hexagon_2d):
 		return
+	var dt: float = minf(delta, 0.033)
 	var pulse: float = SynthEngine.get_beat_pulse()
-	ring_nodes_3d[0].rotation.y = 0.0
-	ring_nodes_3d[1].rotation.y = 0.0
-	ring_nodes_3d[2].rotation.y = -hexagon_2d.outer_rot
+
+	# Whole-hexagon physical bump spring (knockback + rocking tilt)
+	_bump_vel += (-_bump_offset * 220.0 - _bump_vel * 14.0) * dt
+	_bump_offset += _bump_vel * dt
+	if _bump_offset.length() > 0.45:
+		_bump_offset = _bump_offset.normalized() * 0.45
+	_bump_tilt_vel += (-_bump_tilt * 220.0 - _bump_tilt_vel * 14.0) * dt
+	_bump_tilt += _bump_tilt_vel * dt
+	_bump_tilt.x = clampf(_bump_tilt.x, -0.24, 0.24)
+	_bump_tilt.y = clampf(_bump_tilt.y, -0.24, 0.24)
+	if is_instance_valid(hexagon_3d_root):
+		hexagon_3d_root.position = _bump_offset
+		hexagon_3d_root.rotation = Vector3(_bump_tilt.x, 0.0, _bump_tilt.y)
 
 	for ring_idx in range(min(3, hexagon_2d.ring_nodes.size())):
+		ring_nodes_3d[ring_idx].rotation.y = -hexagon_2d.ring_nodes[ring_idx].rotation
 		var s2d: Vector2 = hexagon_2d.ring_nodes[ring_idx].scale
 		ring_nodes_3d[ring_idx].scale = Vector3(s2d.x, 1.0, s2d.y)
 
@@ -335,6 +421,22 @@ func _sync_hexagon_3d(delta: float):
 			_face_mirrors.erase(key)
 			continue
 		mesh_inst.visible = true
+
+		# Per-facet radial + vertical bump spring
+		var br: float = entry["bump_r"]
+		var brv: float = entry["bump_r_vel"]
+		brv += (-br * 300.0 - brv * 16.0) * dt
+		br += brv * dt
+		var by: float = entry["bump_y"]
+		var byv: float = entry["bump_y_vel"]
+		byv += (-by * 300.0 - byv * 16.0) * dt
+		by += byv * dt
+		entry["bump_r"] = br
+		entry["bump_r_vel"] = brv
+		entry["bump_y"] = by
+		entry["bump_y_vel"] = byv
+		mesh_inst.position = entry["base_pos"] + entry["radial_dir"] * br + Vector3(0.0, by, 0.0)
+
 		var mat: StandardMaterial3D = entry["mat"]
 		var hp_ratio: float = clamp(float(face_2d.face_health) / float(max(1, face_2d.max_health)), 0.0, 1.0)
 		var c: Color = face_2d.face_color

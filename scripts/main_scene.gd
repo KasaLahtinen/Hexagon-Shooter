@@ -369,7 +369,7 @@ func _process_tutorial_step():
 	_tutorial_breather_steps = 4
 
 func _get_focus_world_sector() -> int:
-	for f in hexagon.ring_nodes[2].get_children():
+	for f in hexagon.ring_nodes[hexagon.active_outer_ring_index].get_children():
 		if is_instance_valid(f) and f.is_focus:
 			var ang: float = f.global_position.angle()
 			if ang < 0.0:
@@ -572,6 +572,7 @@ func _on_projectile_matched(face, is_focus: bool):
 	ui.update_hud(score, combo, combo_multiplier)
 	SynthEngine.set_combo(combo)
 	stage_3d.set_target_multiplier(combo_multiplier)
+	stage_3d.trigger_hit_bump(face.global_position, false, is_focus, face)
 
 func _on_projectile_mismatched(face, _damage: int):
 	spawn_particles(face.global_position, Color(1.0, 0.15, 0.25), 26)
@@ -582,6 +583,7 @@ func _on_projectile_mismatched(face, _damage: int):
 	ui.update_hud(score, combo, combo_multiplier)
 	SynthEngine.set_combo(combo)
 	stage_3d.set_target_multiplier(combo_multiplier)
+	stage_3d.trigger_hit_bump(face.global_position, true, false, face)
 
 func activate_slow_motion(active: bool):
 	gameplay_time_scale = 0.48 if active else 1.0
@@ -596,6 +598,7 @@ func activate_slow_motion(active: bool):
 func _on_powerup_collected(powerup_type: String, hit_pos: Vector2):
 	spawn_particles(hit_pos, Color.GOLD, 36)
 	arena_bg.trigger_shockwave(Color.GOLD, 420.0)
+	stage_3d.trigger_hit_bump(hit_pos, false, true, null)
 
 	if powerup_type == "slow_motion":
 		ui.show_popup_message("SLOW MOTION!", Color.GOLD)

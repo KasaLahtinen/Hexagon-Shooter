@@ -7,7 +7,7 @@
 ## 2. Core Gameplay Mechanics
 
 * **Radial Ring Color Shift (Inside → Outside):** Each concentric ring holds one solid palette color. Tapping the center of the arena, swiping vertically, or pressing `Space` / `W` / `Up` shifts all ring colors outward from the core (`Inner → Middle → Outer → Inner`).
-* **Outer-Ring-Only Rotation:** Only the outermost ring (`Ring2`) rotates in snappy, spring-damped `±60°` increments (using unscaled delta so Slow-Mo never makes controls sluggish). Inner rings (`Ring0`, `Ring1`) remain stationary.
+* **Outermost-Ring-Only Rotation:** Only the currently outermost surviving ring (`Ring2`, automatically transferring inward to `Ring1` → `Ring0` if outer rings are completely destroyed) rotates in snappy, spring-damped `±60°` increments (using unscaled delta so Slow-Mo never makes controls sluggish). Inner rings remain stationary.
 * **Focus / Overdrive Facet:** One facet on `Ring2` carries a glowing HDR rim and chevron (`FocusMarker`). Matching a projectile on the Focus Facet awards **2x base score** (`20 * multiplier`) and **+2 heal** (excess heal overflows to the most-damaged surviving face on any ring). If the Focus Facet is destroyed, Focus automatically promotes to the next surviving `Ring2` face.
 * **5-Shot Interactive Warm-Up & Gentle Onboarding:** First-time runs guide the player through 5 single-shot stages (match outer ring, click/tap center or `Space` to shift outward, shift again, aim the `2×` Focus Facet, and catch on-beat), with a `SKIP` button during warm-up and a `REPLAY TUTORIAL` button on the Main Menu. Early arcade pacing starts at 1 shot per bar (`5.0` beats travel) with a color-conflict fairness guard.
 * **Mobile & Desktop Controls:**
@@ -19,7 +19,7 @@
 
 ## 3. Visuals & Audio Architecture
 
-* **Hybrid 2D ↔ 3D `SubViewport` Stage (`scenes/stage_3d.tscn`, `scripts/stage_3d.gd`):** All `Area2D` hitbox math stays strictly in 2D. At `x1–x2`, the 3D `SubViewport` sleeps (`UPDATE_DISABLED`, zero 3D GPU cost). At `x3–x5`, it triggers a **2D ↔ 3D transformation light wave** (`TransitionRing`, `CoreLight` surge, 2D bloom flash, and `SynthEngine.play_dimension_shift_sfx()`), crossfades seamlessly, and tilts into **Tactical Arcade Tilt** (`14°` → `20°` → `25°` pitch + gentle beat sway) with stepped metallic 3D rings lit by an orbiting specular `OrbitLight`, a floating crystal core, bevel-shaded SVG `Sprite3D` projectiles (`assets/projectile_3d_bevel.gdshader`), and 3D floor rails.
+* **Hybrid 2D ↔ 3D `SubViewport` Stage (`scenes/stage_3d.tscn`, `scripts/stage_3d.gd`):** All `Area2D` hitbox math stays strictly in 2D. At `x1–x2`, the 3D `SubViewport` sleeps (`UPDATE_DISABLED`, zero 3D GPU cost). At `x3–x5`, it triggers a **2D ↔ 3D transformation light wave** (`TransitionRing`, `CoreLight` surge, 2D bloom flash, and `SynthEngine.play_dimension_shift_sfx()`), crossfades seamlessly, and tilts into **Tactical Arcade Tilt** (`14°` → `20°` → `25°` pitch + gentle beat sway) with seamless miter-joined beveled metallic 3D rings, spring-damped 3D physical impact bumps (whole-hexagon knockback/tilt + per-facet recoil), an orbiting specular `OrbitLight`, a floating crystal core, bevel-shaded SVG `Sprite3D` projectiles (`assets/projectile_3d_bevel.gdshader`), and 3D floor rails.
 * **Hi-Res Theme Backdrops & Vectorized `.svg` Sprites:** Theme backdrops (`assets/textures/bg_*.png`, dimmed during gameplay with a dark center vignette for contrast) and `app_icon.png` are paired with `potrace`-vectorized `.svg` projectile/powerup sprites (`assets/vectors/proj_*.svg`, traced from `assets/sources/proj_*.png`) for scalable, low-footprint mobile assets.
 * **Procedural Beat-Reactive Arena (`scripts/arena_bg.gd`):** Renders a themed radial vignette, 6 sector spawn-lane rails with per-spawn flashes, pulsing hexagonal radar rings, and expanding shockwaves.
 * **5-Tier Evolving Procedural Synth (`scripts/global/synth_engine.gd`):** Sample-accurate 64-step (4-bar `Am → F → C → G`) sequencer with a 24-voice 22.05 kHz chunked LUT DSP pool (`push_buffer`), 1-pole LP/HP filters, stereo panning, and soft-clip saturation. Evolves across 5 intensity tiers (`PULSE` 118 BPM → `GROOVE` → `DRIVE` → `SURGE` → `OVERDRIVE` 150+ BPM) with harmonized chord-aware SFX and a core-danger tension layer.
@@ -48,7 +48,7 @@ Hexagon-Shooter/
 │   ├── face_shader.gdshader   # Local-UV neon glass & Focus rim shader
 │   └── projectile_shader.gdshader # White-hot core + HDR neon edge shader
 ├── tests/
-│   └── verify_game.gd         # Automated headless verification suite (118 assertions)
+│   └── verify_game.gd         # Automated headless verification suite (128 assertions)
 ├── fastlane/metadata/android/ # F-Droid store metadata & changelogs
 ├── scripts/dev/
 │   ├── benchmark_android.sh   # Staged Android APK benchmark & dumpsys gfxinfo runner

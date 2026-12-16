@@ -28,8 +28,11 @@ const ANGLE_GAP: float = deg_to_rad(2.4)
 
 var base_radius: float = 72.0
 var outer_radius: float = 152.0
+var ring_radii: Array[Vector2] = []
 var active_faces: int = NUM_FACES * 3
 var ring_color_indices: Array[int] = [0, 1, 2]
+var ring_rotations: Array[float] = [0.0, 0.0, 0.0]
+var active_outer_ring_index: int = 2
 var input_enabled: bool = false
 
 # Outer-ring-only spring rotation state
@@ -86,10 +89,14 @@ func _build_rings():
 	var colors: Array = Palette.get_colors()
 	var current_inner: float = base_radius
 	active_faces = NUM_FACES * num_layers
+	ring_radii.clear()
+	ring_rotations = [0.0, 0.0, 0.0]
+	active_outer_ring_index = num_layers - 1
 
 	for layer in range(num_layers):
 		var thickness: float = LAYER_THICKNESS[layer] if layer < LAYER_THICKNESS.size() else 22.0
 		var current_outer: float = current_inner + thickness
+		ring_radii.append(Vector2(current_inner, current_outer))
 		var c_idx: int = ring_color_indices[layer % ring_color_indices.size()]
 		var ring_color: Color = colors[c_idx % colors.size()]
 		var ring_node: Node2D = ring_nodes[layer]
@@ -147,9 +154,9 @@ func _process(_delta: float):
 		outer_rot = target_outer_rot
 		outer_rot_vel = 0.0
 
-	ring_nodes[0].rotation = 0.0
-	ring_nodes[1].rotation = 0.0
-	ring_nodes[2].rotation = outer_rot
+	ring_rotations[active_outer_ring_index] = outer_rot
+	for i in range(min(num_layers, ring_nodes.size())):
+		ring_nodes[i].rotation = ring_rotations[i]
 
 	# Smooth recoil decay
 	_recoil_offset = _recoil_offset.lerp(Vector2.ZERO, min(1.0, real_delta * 16.0))
@@ -250,15 +257,26 @@ func _handle_pointer_drag(pointer_id: int, local_pos: Vector2):
 		shift_rings()
 		pointer_feedback.emit(local_pos, "shift")
 
-## Snaps Ring2 cleanly back to 0 radians so gameplay starts flush with inner rings and sector rails.
+## Returns the highest ring index (num_layers - 1 down to 0) that still has surviving faces.
+func get_outermost_surviving_ring_index(exclude_face: Node = null) -> int:
+	for layer in range(num_layers - 1, -1, -1):
+		for f in ring_nodes[layer].get_children():
+			if is_instance_valid(f) and not f.is_queued_for_deletion() and f != exclude_face:
+				return layer
+	return 0
+
+## Snaps all rings cleanly back to 0 radians so gameplay starts flush with inner rings and sector rails.
 func reset_rotation_snap() -> void:
+	ring_rotations = [0.0, 0.0, 0.0]
 	outer_rot = 0.0
 	target_outer_rot = 0.0
 	outer_rot_vel = 0.0
-	if ring_nodes.size() >= 3 and is_instance_valid(ring_nodes[2]):
-		ring_nodes[2].rotation = 0.0
+	active_outer_ring_index = get_outermost_surviving_ring_index()
+	for i in range(min(num_layers, ring_nodes.size())):
+		if is_instance_valid(ring_nodes[i]):
+			ring_nodes[i].rotation = 0.0
 
-## Rotates ONLY the outermost ring (Ring2) by dir * 60 degrees.
+## Rotates ONLY the currently outermost surviving ring by dir * 60 degrees.
 func rotate_outer(dir: int):
 	target_outer_rot += float(dir) * ROTATION_STEP
 	SynthEngine.play_rotate_sfx()
@@ -295,7 +313,7 @@ func update_colors(with_ripple: bool = false):
 
 func get_outer_color() -> Color:
 	var colors: Array = Palette.get_colors()
-	return colors[ring_color_indices[num_layers - 1] % colors.size()]
+	return colors[ring_color_indices[active_outer_ring_index % ring_color_indices.size()] % colors.size()]
 
 func get_all_faces() -> Array:
 	var result: Array = []
@@ -359,9 +377,25 @@ func _on_face_destroyed(face):
 	face.queue_free()
 	active_faces = max(0, active_faces - 1)
 
-	# Promote next surviving outer-ring face to Focus if needed
-	if was_focus:
-		for candidate in ring_nodes[num_layers - 1].get_children():
+	var new_outer_idx: int = get_outermost_surviving_ring_index(face)
+	if new_outer_idx != active_outer_ring_index:
+		ring_rotations[active_outer_ring_index] = outer_rot
+		active_outer_ring_index = new_outer_idx
+		outer_rot = ring_rotations[active_outer_ring_index]
+		target_outer_rot = outer_rot
+		outer_rot_vel = 0.0
+		for f in ring_nodes[active_outer_ring_index].get_children():
+			if is_instance_valid(f) and not f.is_queued_for_deletion() and f != face and f.has_method("set_ring_emphasis"):
+				f.set_ring_emphasis(1.0)
+
+	# Promote next surviving outermost-ring face to Focus if needed
+	var has_focus_on_outer: bool = false
+	for f in ring_nodes[active_outer_ring_index].get_children():
+		if is_instance_valid(f) and not f.is_queued_for_deletion() and f != face and f.is_focus:
+			has_focus_on_outer = true
+			break
+	if was_focus or not has_focus_on_outer:
+		for candidate in ring_nodes[active_outer_ring_index].get_children():
 			if is_instance_valid(candidate) and not candidate.is_queued_for_deletion() and candidate != face:
 				candidate.set_focus(true)
 				break

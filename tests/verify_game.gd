@@ -381,6 +381,52 @@ func _run_tests():
 	main.handle_back_request()
 	_assert(not main.ui.is_about_visible(), "Android Back closes About modal instead of quitting")
 
+	# Test v0.1.4 enhancements: seamless beveled 3D mesh, 3D physical hit bump, and dynamic outermost ring rotation
+	var sample_mirror_id: int = stage_3d._face_mirrors.keys()[0]
+	var sample_mesh_inst: MeshInstance3D = stage_3d._face_mirrors[sample_mirror_id]["mesh"]
+	var sample_arrays: Array = sample_mesh_inst.mesh.surface_get_arrays(0)
+	_assert(sample_arrays[Mesh.ARRAY_VERTEX].size() > 36, "Seamless beveled 3D facet mesh has multi-tier chamfered vertices (> 36)")
+
+	var sample_face_2d = stage_3d._face_mirrors[sample_mirror_id]["face_2d"]
+	stage_3d.set_target_multiplier(4)
+	stage_3d.trigger_hit_bump(Vector2(180.0, 40.0), true, false, sample_face_2d)
+	stage_3d._process(0.016)
+	_assert(stage_3d.hexagon_3d_root.position.length() > 0.01 and stage_3d.hexagon_3d_root.rotation.length() > 0.005, "3D physical hit bump displaces and tilts Hexagon3D")
+	_assert((sample_mesh_inst.position - stage_3d._face_mirrors[sample_mirror_id]["base_pos"]).length() > 0.005, "3D physical hit bump recoils struck facet")
+	for _s in range(60):
+		stage_3d._process(0.02)
+	_assert(stage_3d.hexagon_3d_root.position.length() < 0.01 and stage_3d.hexagon_3d_root.rotation.length() < 0.01, "3D physical hit bump spring settles cleanly back to rest")
+
+	# Destroy all faces on Ring2 -> Ring1 becomes outermost rotating ring + gets Focus Facet
+	main.game_active = true
+	for f in hex.ring_nodes[2].get_children():
+		if is_instance_valid(f) and not f.is_queued_for_deletion():
+			hex._on_face_destroyed(f)
+	await process_frame
+	_assert(hex.active_outer_ring_index == 1, "Destroying Ring2 transfers outermost control to Ring1")
+	var ring1_focus: int = 0
+	for f in hex.ring_nodes[1].get_children():
+		if is_instance_valid(f) and f.is_focus:
+			ring1_focus += 1
+	_assert(ring1_focus == 1, "Focus Facet promoted onto Ring1 after Ring2 destruction")
+	var r1_before: float = hex.ring_nodes[1].rotation
+	hex.rotate_outer(1)
+	await create_timer(0.25).timeout
+	_assert(abs((hex.ring_nodes[1].rotation - r1_before) - (PI / 3.0)) < 0.05, "rotate_outer(1) rotates Ring1 by +60 deg when Ring2 is gone")
+	stage_3d._sync_hexagon_3d(0.016)
+	_assert(abs(stage_3d.ring_nodes_3d[1].rotation.y - (-hex.ring_nodes[1].rotation)) < 0.01, "Stage3D Ring1 rotation mirrors 2D Ring1 rotation")
+
+	# Destroy all faces on Ring1 -> Ring0 becomes outermost rotating ring + gets Focus Facet
+	for f in hex.ring_nodes[1].get_children():
+		if is_instance_valid(f) and not f.is_queued_for_deletion():
+			hex._on_face_destroyed(f)
+	await process_frame
+	_assert(hex.active_outer_ring_index == 0, "Destroying Ring1 transfers outermost control to Ring0")
+	var r0_before: float = hex.ring_nodes[0].rotation
+	hex.rotate_outer(-1)
+	await create_timer(0.45).timeout
+	_assert(abs((hex.ring_nodes[0].rotation - r0_before) + (PI / 3.0)) < 0.05, "rotate_outer(-1) rotates Ring0 by -60 deg when Ring2 and Ring1 are gone")
+
 	main.queue_free()
 	await process_frame
 	_finish()
