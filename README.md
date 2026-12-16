@@ -1,15 +1,17 @@
-# Hexagon Shooter: Game Design Document
+# Hexagon Shooter
+
+**Beat-synced 3-ring arcade defense**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-38f2ff?style=for-the-badge)](LICENSE)
 [![Website](https://img.shields.io/badge/Website-hexagon.nekrodomos.eu-ff3e7f?style=for-the-badge)](https://hexagon.nekrodomos.eu/)
 [![F-Droid Repo](https://img.shields.io/badge/F--Droid-fdroid.nekrodomos.eu-1976D2?style=for-the-badge&logo=f-droid&logoColor=white)](https://fdroid.nekrodomos.eu/)
 [![Buy Me A Beer](https://img.shields.io/badge/Buy_Me_A_Beer-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/kasalahtinen)
 
-## 1. Introduction
+## About
 
-**Hexagon Shooter** is a fast-paced, beat-synced neon arcade game for mobile and desktop (Godot 4.8 Mobile renderer). Players defend a central core surrounded by three concentric hexagonal armor rings (`Ring0` inner, `Ring1` middle, `Ring2` outer) against incoming projectiles arriving on the musical beat.
+**Hexagon Shooter** is a fast-paced, beat-synced neon arcade game built with Godot 4.8. This repository contains the playable game, Android, Linux, and Web export tooling, the supporting website, and an optional leaderboard server. Players defend a central core surrounded by three concentric hexagonal armor rings (`Ring0` inner, `Ring1` middle, `Ring2` outer) against incoming projectiles arriving on the musical beat.
 
-## 2. Core Gameplay Mechanics
+## Gameplay
 
 * **Radial Ring Color Shift (Inside → Outside):** Each concentric ring holds one solid palette color. Tapping the center of the arena, swiping vertically, or pressing `Space` / `W` / `Up` shifts all ring colors outward from the core (`Inner → Middle → Outer → Inner`).
 * **Outermost-Ring-Only Rotation:** Only the currently outermost surviving ring (`Ring2`, automatically transferring inward to `Ring1` → `Ring0` if outer rings are completely destroyed) rotates in snappy, spring-damped `±60°` increments (using unscaled delta so Slow-Mo never makes controls sluggish). Inner rings remain stationary.
@@ -23,14 +25,14 @@
 * **Core Breach:** Destroying faces opens physical gaps into inner rings; a projectile hitting the central `Core` triggers Game Over.
 * **Opt-In Verified Global High Scores & Cross-Device Pairing (`scripts/global/score_client.gd`, `server/`):** 100% offline-by-default with zero background network calls. Players can optionally tap **Sign In** on the Main Menu to generate a pairing code and approve either on the same device (**Open on This Device**) or from any other browser at `https://scores.nekrodomos.eu/pair` (RFC 8628 GitHub OAuth device-code flow via `https://scores.nekrodomos.eu`). Signed-in arcade runs receive a single-use server `run_id` + `nonce` at start and auto-submit telemetry + SHA-256 digest on Game Over for server-side multiplier/physics anti-cheat verification. Anyone can inspect the **Global Leaderboard** (Top 20 all-time) from the Main Menu.
 
-## 3. Visuals & Audio Architecture
+## Visuals & Audio
 
 * **Hybrid 2D ↔ 3D `SubViewport` Stage (`scenes/stage_3d.tscn`, `scripts/stage_3d.gd`):** All `Area2D` hitbox math stays strictly in 2D. At `x1–x2`, the 3D `SubViewport` sleeps (`UPDATE_DISABLED`, zero 3D GPU cost) after an invisible 2-frame boot-time pipeline pre-warm (`_prewarm_3d_pipeline()`, preventing first-transition stutter). At `x3–x5`, it triggers a **2D ↔ 3D transformation light wave** (`TransitionRing`, `CoreLight` surge, 2D bloom flash, and `SynthEngine.play_dimension_shift_sfx()`), crossfades seamlessly, and tilts into **Tactical Arcade Tilt** (`14°` → `20°` → `25°` pitch + gentle beat sway) with seamless miter-joined beveled metallic 3D rings, a procedural 3D broken-glass damage shader (`assets/facet_3d_glass.gdshader`) driven by per-facet `impact_uv`, spring-damped 3D physical impact bumps (whole-hexagon knockback/tilt + per-facet recoil), an orbiting specular `OrbitLight`, a floating crystal core, bevel-shaded SVG `Sprite3D` projectiles (`assets/projectile_3d_bevel.gdshader`), and 3D floor rails. In 2D (`assets/face_shader.gdshader`), damaged faces show subtle neon cues (hairline stress fractures, local rim energy notch, and critical micro-flicker).
 * **Hi-Res Theme Backdrops & Vectorized `.svg` Sprites:** Theme backdrops (`assets/textures/bg_*.png`, dimmed during gameplay with a dark center vignette for contrast) and `app_icon.png` are paired with `potrace`-vectorized `.svg` projectile/powerup sprites (`assets/vectors/proj_*.svg`, traced from `assets/sources/proj_*.png`) for scalable, low-footprint mobile assets.
 * **Procedural Beat-Reactive Arena (`scripts/arena_bg.gd`):** Renders a themed radial vignette, 6 sector spawn-lane rails with per-spawn flashes, pulsing hexagonal radar rings, expanding shockwaves, and a **score-driven energized perimeter border** that escalates permanently across 4 run milestones (`500` → `1,500` → `3,500` → `7,500+` Overdrive gold/prismatic) with chamfered corner brackets, beat-synced pulse breathing, traveling neon chase arcs, and milestone level-up surges.
 * **5-Tier Evolving Procedural Synth & JSON Theme Soundtracks (`scripts/global/synth_engine.gd`, `scripts/palette.gd`, `resources/themes/*.json`):** Sample-accurate 64-step 4-bar sequencer with a 24-voice 22.05 kHz chunked LUT DSP pool (`push_buffer`), 1-pole LP/HP filters, stereo panning, and soft-clip saturation. Each JSON theme file (`cyberpunk.json`, `synthwave.json`, `pastel.json`) bundles both visual palette and a customizable procedural music profile (4-bar bass & chord progression, arpeggio contour, lead/drum step patterns, oscillator waveforms, and filter character) while keeping the 5-tier BPM curve (`PULSE` 118 BPM → `GROOVE` → `DRIVE` → `SURGE` → `OVERDRIVE` 150+ BPM) and gameplay SFX timbres locked for fairness and muscle memory.
 
-## 4. Project Structure
+## Project Structure
 
 ```
 Hexagon-Shooter/
@@ -79,7 +81,7 @@ Hexagon-Shooter/
 └── project.godot            # 720x1280 portrait mobile config, HDR 2D, GLES3 fallback, Back/lifecycle handling
 ```
 
-## 5. Verification
+## Verification
 
 Run the automated headless verification suite and boot check:
 
@@ -89,7 +91,7 @@ godot --headless --path . --script res://tests/verify_game.gd
 godot --headless --path . --quit-after 60
 ```
 
-## 6. Android Build, AVD & Live Device Debugging
+## Android Build, AVD & Live Device Debugging
 
 * **Package ID:** `eu.nekrodomos.hexagonshooter` · **License:** MIT · **Permissions:** `android.permission.INTERNET` only (zero network calls unless you tap Sign In or Leaderboard)
 * **Rendering:** Android mobile defaults to `gl_compatibility` (OpenGL ES 3.0) for locked 60 FPS on mobile GPUs; desktop uses `mobile` (Vulkan, `hdr_2d=true`) with automatic OpenGL ES 3.0 fallback (`fallback_to_opengl3=true`).
@@ -139,7 +141,7 @@ adb -s emulator-5554 logcat -s godot:* AndroidRuntime:E
    adb -s <PHONE_IP>:<CONNECT_PORT> install -r build/android/hexagon-shooter-debug.apk
    ```
 
-## 7. CI/CD & Self-Hosted F-Droid Repository (`fdroid.nekrodomos.eu`)
+## CI/CD & Self-Hosted F-Droid Repository (`fdroid.nekrodomos.eu`)
 
 * **CI (`.github/workflows/ci.yml`):** Runs on every push to `main` and pull request (skipping docs/metadata-only changes via `paths-ignore`, with `concurrency` cancellation) in a single consolidated Node 24 job: strips editor-only `addons/godot_ai`, runs `server/test_anticheat.py`, `verify_game.gd` + `--quit-after 60`, exports `Android Debug` using a slim Godot template cache, verifies only `android.permission.INTERNET` is declared, and uploads the APK artifact.
 * **Release (`.github/workflows/release.yml`):** Runs on SemVer tags (`v*.*.*`) using Node 24 actions (`checkout@v7`, `cache@v6`, `setup-java@v6`, `upload-artifact@v7`, `download-artifact@v8`, `action-gh-release@v3`):
@@ -152,7 +154,7 @@ adb -s emulator-5554 logcat -s godot:* AndroidRuntime:E
   ```
   This creates `hexagon-shooter-release.jks` and `fdroid-repo-signing.jks` under `~/.local/share/nekrodomos-keystores/` (`0600`) and prints the exact `gh secret set` commands.
 
-## 8. Support
+## Support
 
 Hexagon Shooter is 100% free, open-source, ad-free, and offline. If you enjoy playing it, you can support development here:
 
