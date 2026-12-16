@@ -79,6 +79,13 @@ jobs:
           path: ~/.local/share/godot-stripped/${{ matrix.arch }}
           key: godot-stripped-tpl-${{ env.GODOT_VERSION }}-${{ matrix.arch }}-${{ hashFiles('scripts/dev/godot_android_minimal.scons') }}
 
+      - name: Setup JDK 21
+        if: steps.cache-stripped.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
       - name: Build minimal Godot ${{ env.GODOT_VERSION }} template (${{ matrix.arch }})
         if: steps.cache-stripped.outputs.cache-hit != 'true'
         run: |
@@ -86,7 +93,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y scons python3-zstandard pkg-config
           SDK_BIN="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
-          yes | "$SDK_BIN" --sdk_root="$ANDROID_HOME" "cmdline-tools;latest" "platforms;android-36" "build-tools;36.1.0" "ndk;29.0.14206865" >/dev/null
+          (yes || true) | "$SDK_BIN" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+          "$SDK_BIN" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;36.1.0" "ndk;29.0.14206865" >/dev/null
           git clone --depth 1 --branch "${GODOT_VERSION}" https://github.com/godotengine/godot.git "${RUNNER_TEMP}/godot"
           mapfile -t SCONS_FLAGS < <(grep -vE '^\s*(#|$)' scripts/dev/godot_android_minimal.scons)
           pushd "${RUNNER_TEMP}/godot" >/dev/null
