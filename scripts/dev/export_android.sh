@@ -5,6 +5,7 @@ set -euo pipefail
 # applies optional staged version/keystore overrides, imports assets, and exports an Android APK.
 # Usage: ./scripts/dev/export_android.sh [debug|release-arm64|release-armv7]
 # Optional env vars: VERSION_NAME, VERSION_CODE, OUT_APK_OVERRIDE,
+#                    CUSTOM_RELEASE_TEMPLATE,
 #                    RELEASE_KEYSTORE_PATH, RELEASE_KEYSTORE_USER, RELEASE_KEYSTORE_PASS
 
 MODE="${1:-debug}"
@@ -97,6 +98,7 @@ version_code = os.environ.get("VERSION_CODE", "").strip()
 ks_path = os.environ.get("RELEASE_KEYSTORE_PATH", "").strip()
 ks_user = os.environ.get("RELEASE_KEYSTORE_USER", "").strip()
 ks_pass = os.environ.get("RELEASE_KEYSTORE_PASS", "").strip()
+custom_tpl = os.environ.get("CUSTOM_RELEASE_TEMPLATE", "").strip()
 
 text = cfg_path.read_text(encoding="utf-8")
 sections = re.split(r"(?m)^(?=\[preset\.)", text)
@@ -121,17 +123,20 @@ if version_name:
 if version_code:
     opts = re.sub(r'(?m)^version/code=.*$', f'version/code={version_code}', opts)
 
-if ks_path and target_preset.startswith("Android Release"):
+if target_preset.startswith("Android Release"):
     def upsert(block: str, key: str, val: str) -> str:
         line = f'{key}="{val}"'
         if re.search(rf'(?m)^{re.escape(key)}=', block):
             return re.sub(rf'(?m)^{re.escape(key)}=.*$', line, block)
         return block.rstrip() + f"\n{line}\n"
-    opts = upsert(opts, "keystore/release", ks_path)
-    if ks_user:
-        opts = upsert(opts, "keystore/release_user", ks_user)
-    if ks_pass:
-        opts = upsert(opts, "keystore/release_password", ks_pass)
+    if custom_tpl:
+        opts = upsert(opts, "custom_template/release", custom_tpl)
+    if ks_path:
+        opts = upsert(opts, "keystore/release", ks_path)
+        if ks_user:
+            opts = upsert(opts, "keystore/release_user", ks_user)
+        if ks_pass:
+            opts = upsert(opts, "keystore/release_password", ks_pass)
 
 sections[opt_idx] = opts
 cfg_path.write_text("".join(sections), encoding="utf-8")

@@ -121,10 +121,10 @@ Open the **Android Device Hub** pane in Antigravity and click **Mirror** on `med
 
 ## 7. CI/CD & Self-Hosted F-Droid Repository (`fdroid.nekrodomos.eu`)
 
-* **CI (`.github/workflows/ci.yml`):** Runs on every push to `main` and pull request: strips editor-only `addons/godot_ai`, runs `verify_game.gd` + `--quit-after 60`, exports `Android Debug`, verifies zero Android permissions, and uploads the APK artifact.
+* **CI (`.github/workflows/ci.yml`):** Runs on every push to `main` and pull request: strips editor-only `addons/godot_ai`, runs `verify_game.gd` + `--quit-after 60`, exports `Android Debug` (signed with an ephemeral debug keystore), verifies zero Android permissions, and uploads the APK artifact.
 * **Release (`.github/workflows/release.yml`):** Runs on SemVer tags (`v*.*.*`):
   * Computes `versionName` (`M.m.p`) and ABI-offset `versionCode` (`M*100000 + m*1000 + p*10 + abi`, where `armeabi-v7a = 1`, `arm64-v8a = 2`) via `scripts/dev/semver_version.py`.
-  * Exports signed split APKs (`arm64-v8a`, `armeabi-v7a`) and `hexagon-shooter-<ver>-linux-x86_64.tar.gz` via `scripts/dev/export_linux.sh`, verifies signatures (`apksigner verify`) and zero permissions, generates `SHA256SUMS.txt`, and publishes a GitHub Release.
+  * Compiles and caches stripped minimal Godot `4.8-stable` Android templates (`arm64`, `arm32`) from `scripts/dev/godot_android_minimal.scons` (~13.6 MiB / ~14.6 MiB APKs, asserted `< 20 MiB`), signs split APKs with the production RSA-4096 release keystore (`ANDROID_RELEASE_KEYSTORE_B64`), exports `hexagon-shooter-<ver>-linux-x86_64.tar.gz` via `scripts/dev/export_linux.sh`, verifies signatures (`apksigner verify`) and zero permissions, generates `SHA256SUMS.txt`, and publishes a GitHub Release.
   * Dispatches `publish-apk` to `KasaLahtinen/fdroid-repo` (using `FDROID_DISPATCH_TOKEN` in the `FDROID_DISPATCH` GitHub Environment), which updates `repo/index-v2.json`, syncs `fastlane/metadata/android/`, renders `index.html`, and deploys `gh-pages` for `https://fdroid.nekrodomos.eu/repo`.
 * **Keystore Generation (run once outside git):**
   ```bash

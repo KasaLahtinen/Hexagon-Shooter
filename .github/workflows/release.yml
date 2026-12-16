@@ -59,9 +59,57 @@ jobs:
           ~/.local/bin/godot --headless --path . --script res://tests/verify_game.gd
           ~/.local/bin/godot --headless --path . --quit-after 60
 
+  stripped-templates:
+    name: Build & Cache Stripped Android Templates (${{ matrix.arch }})
+    needs: test
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.dispatch_only }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, arm32]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache stripped Godot ${{ env.GODOT_VERSION }} template (${{ matrix.arch }})
+        id: cache-stripped
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot-stripped/${{ matrix.arch }}
+          key: godot-stripped-tpl-${{ env.GODOT_VERSION }}-${{ matrix.arch }}-${{ hashFiles('scripts/dev/godot_android_minimal.scons') }}
+
+      - name: Build minimal Godot ${{ env.GODOT_VERSION }} template (${{ matrix.arch }})
+        if: steps.cache-stripped.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y scons python3-zstandard pkg-config
+          SDK_BIN="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          yes | "$SDK_BIN" --sdk_root="$ANDROID_HOME" "cmdline-tools;latest" "platforms;android-36" "build-tools;36.1.0" "ndk;29.0.14206865" >/dev/null
+          git clone --depth 1 --branch "${GODOT_VERSION}" https://github.com/godotengine/godot.git "${RUNNER_TEMP}/godot"
+          mapfile -t SCONS_FLAGS < <(grep -vE '^\s*(#|$)' scripts/dev/godot_android_minimal.scons)
+          pushd "${RUNNER_TEMP}/godot" >/dev/null
+          ANDROID_HOME="$ANDROID_HOME" ANDROID_SDK_ROOT="$ANDROID_HOME" ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/29.0.14206865" \
+            scons -j"$(nproc)" platform=android target=template_release arch="${{ matrix.arch }}" "${SCONS_FLAGS[@]}"
+          cd platform/android/java
+          ANDROID_HOME="$ANDROID_HOME" ANDROID_SDK_ROOT="$ANDROID_HOME" ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/29.0.14206865" \
+            ./gradlew generateGodotTemplates
+          popd >/dev/null
+          mkdir -p ~/.local/share/godot-stripped/${{ matrix.arch }}
+          cp "${RUNNER_TEMP}/godot/bin/android_release.apk" ~/.local/share/godot-stripped/${{ matrix.arch }}/android_release.apk
+          rm -rf "${RUNNER_TEMP}/godot"
+
+      - name: Upload stripped template artifact (${{ matrix.arch }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: stripped-template-${{ matrix.arch }}
+          path: ~/.local/share/godot-stripped/${{ matrix.arch }}/android_release.apk
+          retention-days: 1
+
   release:
     name: Build Signed Split APKs, Linux & Publish
-    needs: test
+    needs: [test, stripped-templates]
     if: ${{ github.event_name != 'workflow_dispatch' || !inputs.dispatch_only }}
     runs-on: ubuntu-latest
     outputs:
@@ -141,6 +189,18 @@ jobs:
           echo "${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}" | base64 -d > "${RUNNER_TEMP}/release.jks"
           chmod 600 "${RUNNER_TEMP}/release.jks"
 
+      - name: Download stripped Android templates
+        uses: actions/download-artifact@v4
+        with:
+          name: stripped-template-arm64
+          path: ${{ runner.temp }}/stripped-templates/arm64
+
+      - name: Download stripped Android arm32 template
+        uses: actions/download-artifact@v4
+        with:
+          name: stripped-template-arm32
+          path: ${{ runner.temp }}/stripped-templates/arm32
+
       - name: Export signed arm64-v8a & armeabi-v7a split APKs
         env:
           GODOT_BIN: ${{ env.HOME }}/.local/bin/godot
@@ -150,25 +210,32 @@ jobs:
           RELEASE_KEYSTORE_PASS: ${{ secrets.ANDROID_RELEASE_KEY_PASS }}
         run: |
           export GODOT_BIN="$HOME/.local/bin/godot"
-          VERSION_CODE="${{ steps.ver.outputs.version_code_arm64 }}" \
+          CUSTOM_RELEASE_TEMPLATE="${RUNNER_TEMP}/stripped-templates/arm64/android_release.apk" \
+            VERSION_CODE="${{ steps.ver.outputs.version_code_arm64 }}" \
             OUT_APK_OVERRIDE="build/android/hexagon-shooter-${VERSION_NAME}-arm64-v8a.apk" \
             ./scripts/dev/export_android.sh release-arm64
 
-          VERSION_CODE="${{ steps.ver.outputs.version_code_armv7 }}" \
+          CUSTOM_RELEASE_TEMPLATE="${RUNNER_TEMP}/stripped-templates/arm32/android_release.apk" \
+            VERSION_CODE="${{ steps.ver.outputs.version_code_armv7 }}" \
             OUT_APK_OVERRIDE="build/android/hexagon-shooter-${VERSION_NAME}-armeabi-v7a.apk" \
             ./scripts/dev/export_android.sh release-armv7
 
-      - name: Verify signed APKs (apksigner & aapt2)
+      - name: Verify signed APKs (apksigner, aapt2 & stripped size)
         run: |
           VNAME="${{ steps.ver.outputs.version_name }}"
           for apk in \
             "build/android/hexagon-shooter-${VNAME}-arm64-v8a.apk" \
             "build/android/hexagon-shooter-${VNAME}-armeabi-v7a.apk"; do
-            "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose "$apk"
+            "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose --print-certs "$apk"
             "$ANDROID_HOME/build-tools/36.1.0/aapt2" dump badging "$apk" | head -n 5
             PERMS=$("$ANDROID_HOME/build-tools/36.1.0/aapt2" dump permissions "$apk" | grep "uses-permission" || true)
             if [[ -n "$PERMS" ]]; then
               echo "ERROR: Unexpected permissions in $apk: $PERMS" >&2
+              exit 1
+            fi
+            SIZE_BYTES=$(stat -c%s "$apk")
+            if [[ "$SIZE_BYTES" -ge 20971520 ]]; then
+              echo "ERROR: $apk ($SIZE_BYTES bytes) exceeds 20 MiB stripped budget!" >&2
               exit 1
             fi
           done
