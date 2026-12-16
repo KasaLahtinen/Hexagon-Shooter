@@ -17,6 +17,7 @@ ARCH=""
 RENDERER="vulkan"
 TEMPLATE="release"
 PKG_ID="eu.nekrodomos.hexagonshooter"
+CUSTOM_TEMPLATE=""
 OUT_DIR="${BENCH_OUT_DIR:-$REPO_ROOT/build/bench}"
 
 while [[ $# -gt 0 ]]; do
@@ -26,9 +27,10 @@ while [[ $# -gt 0 ]]; do
     --renderer) RENDERER="$2"; shift 2 ;;
     --template) TEMPLATE="$2"; shift 2 ;;
     --pkg) PKG_ID="$2"; shift 2 ;;
+    --custom-template) CUSTOM_TEMPLATE="$2"; shift 2 ;;
     --out) OUT_DIR="$2"; shift 2 ;;
     -h|--help)
-      echo "Usage: $0 [--device <serial>] [--arch <x86_64|arm64|armv7>] [--renderer <vulkan|opengl3>] [--template <release|debug>] [--pkg <package_id>] [--out <dir>]"
+      echo "Usage: $0 [--device <serial>] [--arch <x86_64|arm64|armv7>] [--renderer <vulkan|opengl3>] [--template <release|debug>] [--pkg <package_id>] [--custom-template <path>] [--out <dir>]"
       exit 0
       ;;
     *)
@@ -114,7 +116,7 @@ cp "$SCRIPT_DIR/benchmark_harness.gd" "$STAGE_DIR/scripts/dev/benchmark_harness.
 
 python3 "$SCRIPT_DIR/strip_dev_plugins.py" "$STAGE_DIR/project.godot"
 
-python3 - "$STAGE_DIR/project.godot" "$STAGE_DIR/export_presets.cfg" "$PRESET_NAME" "$ABI_KEY" "$RENDERER" "$PKG_ID" <<'PY'
+python3 - "$STAGE_DIR/project.godot" "$STAGE_DIR/export_presets.cfg" "$PRESET_NAME" "$ABI_KEY" "$RENDERER" "$PKG_ID" "$CUSTOM_TEMPLATE" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -125,6 +127,7 @@ preset_name = sys.argv[3]
 abi_key = sys.argv[4]
 renderer = sys.argv[5]
 pkg_id = sys.argv[6]
+custom_tpl = sys.argv[7]
 
 # 1. Inject BenchmarkHarness autoload & optional gl_compatibility renderer
 proj_txt = proj_path.read_text(encoding="utf-8")
@@ -173,6 +176,11 @@ opts = re.sub(r'(?m)^package/signed=.*$', 'package/signed=false', opts)
 opts = re.sub(r'(?m)^package/unique_name=.*$', f'package/unique_name="{pkg_id}"', opts)
 if pkg_id != "eu.nekrodomos.hexagonshooter":
     opts = re.sub(r'(?m)^package/name=.*$', 'package/name="Hexagon Shooter Bench"', opts)
+if custom_tpl:
+    if re.search(r'(?m)^custom_template/release=', opts):
+        opts = re.sub(r'(?m)^custom_template/release=.*$', f'custom_template/release="{custom_tpl}"', opts)
+    else:
+        opts = opts.rstrip() + f'\ncustom_template/release="{custom_tpl}"\n'
 sections[opt_idx] = opts
 cfg_path.write_text("".join(sections), encoding="utf-8")
 PY

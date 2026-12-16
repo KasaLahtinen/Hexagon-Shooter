@@ -53,9 +53,11 @@ Hexagon-Shooter/
 ├── scripts/dev/
 │   ├── benchmark_android.sh   # Staged Android APK benchmark & dumpsys gfxinfo runner
 │   ├── benchmark_harness.gd   # Dev-only 4-phase deterministic profiling autoload
+│   ├── build_stripped_template.sh # Podman minimal Godot 4.8 Android template builder
 │   ├── export_android.sh      # Clean staging APK export script
 │   ├── export_linux.sh        # Clean staging Linux x86_64 export script
 │   ├── generate_keystores.sh  # Offline release/repo keystore generator
+│   ├── godot_android_minimal.scons # Minimal GLES3-only SCons flags (~13-14 MiB APK/ABI)
 │   └── toggle_mcp.py          # Enable/disable local godot_ai MCP in project.godot
 ├── docs/
 │   └── FDROID_SUBMISSION.md   # IzzyOnDroid & Official F-Droid (fdroiddata) submission guide

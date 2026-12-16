@@ -211,6 +211,21 @@ CurrentVersionCode: 1022
 - **`1021` (`armeabi-v7a`):** Succeeded (`30m4s` on 8 cores), `28,500,744` bytes (`27.18 MiB`), `SHA-256: 185e11d4d926c02420872ac3c9f4ec83a4a1a0cae2da87ea212cafdaf86d6034`, `aapt2` **0 permissions**, `fdroid scanner` **0 problems**.
 - **`1022` (`arm64-v8a`):** Succeeded (`34m3s` on 8 cores), `26,891,292` bytes (`25.65 MiB`), `SHA-256: 1190ec0890767fa3102555ab339d62c89e3f636404856ac819fcc33a572313cc`, `aapt2` **0 permissions**, `fdroid scanner` **0 problems**, and verified live on `medium_phone` AVD (`Vulkan 1.3.0`, 0 logcat errors).
 
+### Stripped Minimal Template Profile (`v0.1.3+` / MR `!62543` Optimization)
+Because mobile devices default to `gl_compatibility` (GLES3), `scripts/dev/godot_android_minimal.scons` strips Vulkan/RenderingDevice, 3D physics, navigation, XR, and unused modules (`modules_enabled_by_default=no`, keeping `gdscript`, `godot_physics_2d`, `freetype`, `text_server_fb`, `webp`, `optimize=size`, `lto=thin`):
+
+```text
+rendering_device=no vulkan=no forward_plus_renderer=no forward_mobile_renderer=no use_volk=no
+opengl3=yes angle=no swappy=no accesskit=no brotli=no deprecated=no optimize=size lto=thin
+disable_physics_3d=yes disable_navigation_2d=yes disable_navigation_3d=yes disable_xr=yes
+modules_enabled_by_default=no module_gdscript_enabled=yes module_godot_physics_2d_enabled=yes
+module_freetype_enabled=yes module_text_server_fb_enabled=yes module_webp_enabled=yes
+```
+
+- **Build time inside `buildserver-trixie`:** **~6m50s** per ABI (vs ~30–34m unstripped).
+- **`arm64-v8a` stripped:** `14,258,265` bytes (`13.60 MiB`, `libgodot_android.so` `28.85 MiB`), `aapt2` **0 permissions**, verified live at 60 FPS on Samsung SM-G991B with 0 logcat errors.
+- **`armeabi-v7a` stripped:** `scripts/dev/build_stripped_template.sh arm32` (`13.24 MB` template APK, `29.94 MB` `libgodot_android.so`).
+
 ---
 
 ## 4. Stage 3 — Opening the `fdroiddata` Merge Request
