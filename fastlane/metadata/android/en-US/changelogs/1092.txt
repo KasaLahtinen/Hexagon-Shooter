@@ -1,0 +1,5 @@
+- Added JSON theme soundtracks (Cyberpunk, Synthwave, Pastel) with distinct per-theme procedural music profiles.
+- Added score-driven energized neon arena border scaling across 500 / 1,500 / 3,500 / 7,500+ milestones with beat pulses and traveling chase arcs.
+- Replaced the tiny 2x Focus label with a bold double-chevron gold crown in 2D and a matching extruded 3D outer-edge V-chevron crest.
+- Rebalanced the Shield power-up into Core Heal (restores inner rings strictly below the outermost surviving ring) with a rarer spawn rate.
+- Updated support button branding to Buy Me a Beer.

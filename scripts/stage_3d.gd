@@ -350,17 +350,17 @@ func _build_3d_hexagon_faces():
 			mesh_inst.material_override = mat
 			ring_3d.add_child(mesh_inst)
 
-			# Gold Focus chevron crest on top of the facet
+			# Extruded 3D gold Focus V-chevron crown aligned along the facet's outer edge
 			var crest := MeshInstance3D.new()
-			var crest_mesh := PrismMesh.new()
-			crest_mesh.size = Vector3(0.24, 0.10, 0.14)
-			crest.mesh = crest_mesh
-			crest.position = Vector3(0.0, height + 0.06, 0.0)
+			crest.mesh = _build_focus_chevron_mesh(r_out, a0, a1, base_pos, height)
 			var crest_mat := StandardMaterial3D.new()
-			crest_mat.albedo_color = Color(1.0, 0.9, 0.4)
+			crest_mat.albedo_color = Color(1.0, 0.92, 0.42)
+			crest_mat.metallic = 0.35
+			crest_mat.roughness = 0.25
 			crest_mat.emission_enabled = true
-			crest_mat.emission = Color(1.0, 0.85, 0.3)
-			crest_mat.emission_energy_multiplier = 1.3
+			crest_mat.emission = Color(1.0, 0.85, 0.28)
+			crest_mat.emission_energy_multiplier = 1.6
+			crest_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 			crest.material_override = crest_mat
 			crest.visible = face_2d.is_focus
 			mesh_inst.add_child(crest)
@@ -378,6 +378,63 @@ func _build_3d_hexagon_faces():
 				"bump_y": 0.0,
 				"bump_y_vel": 0.0
 			}
+
+## Builds a crisp 3D extruded V-chevron crest perched on the outer edge of a facet,
+## pointing radially outward to match the 2D FocusMarker silhouette during 2D <-> 3D transitions.
+func _build_focus_chevron_mesh(r_out: float, a0: float, a1: float, base_pos: Vector3, height: float) -> ArrayMesh:
+	var p2 := Vector3(cos(a0) * r_out - base_pos.x, 0.0, sin(a0) * r_out - base_pos.z)
+	var p3 := Vector3(cos(a1) * r_out - base_pos.x, 0.0, sin(a1) * r_out - base_pos.z)
+	var outer_mid: Vector3 = (p2 + p3) * 0.5
+	var mid_a: float = (a0 + a1) * 0.5
+	var out_dir := Vector3(cos(mid_a), 0.0, sin(mid_a))
+
+	var w_l: Vector3 = outer_mid.lerp(p2, 0.62) + out_dir * (2.0 * WORLD_SCALE)
+	var w_r: Vector3 = outer_mid.lerp(p3, 0.62) + out_dir * (2.0 * WORLD_SCALE)
+	var tip: Vector3 = outer_mid + out_dir * (16.0 * WORLD_SCALE)
+	var i_l: Vector3 = w_l - out_dir * (6.5 * WORLD_SCALE)
+	var i_r: Vector3 = w_r - out_dir * (6.5 * WORLD_SCALE)
+	var i_tip: Vector3 = tip - out_dir * (8.5 * WORLD_SCALE)
+
+	var y_bot: float = height * 0.60
+	var y_top: float = height + 0.085
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	# Helper closure via two arm quads (left arm: w_l -> tip -> i_tip -> i_l, right arm: tip -> w_r -> i_r -> i_tip)
+	var arms: Array = [
+		[w_l, tip, i_tip, i_l],
+		[tip, w_r, i_r, i_tip],
+	]
+	for arm in arms:
+		var a: Vector3 = arm[0]
+		var b: Vector3 = arm[1]
+		var c: Vector3 = arm[2]
+		var d: Vector3 = arm[3]
+		var ta := Vector3(a.x, y_top, a.z)
+		var tb := Vector3(b.x, y_top, b.z)
+		var tc := Vector3(c.x, y_top, c.z)
+		var td := Vector3(d.x, y_top, d.z)
+		var ba := Vector3(a.x, y_bot, a.z)
+		var bb := Vector3(b.x, y_bot, b.z)
+		var bc := Vector3(c.x, y_bot, c.z)
+		var bd := Vector3(d.x, y_bot, d.z)
+		# Top face (upward normal +Y)
+		st.add_vertex(ta); st.add_vertex(tb); st.add_vertex(tc)
+		st.add_vertex(ta); st.add_vertex(tc); st.add_vertex(td)
+		# Outer rim wall (a -> b)
+		st.add_vertex(ba); st.add_vertex(bb); st.add_vertex(tb)
+		st.add_vertex(ba); st.add_vertex(tb); st.add_vertex(ta)
+		# Inner notch wall (c -> d)
+		st.add_vertex(bc); st.add_vertex(bd); st.add_vertex(td)
+		st.add_vertex(bc); st.add_vertex(td); st.add_vertex(tc)
+		# End caps (b -> c and d -> a)
+		st.add_vertex(bb); st.add_vertex(bc); st.add_vertex(tc)
+		st.add_vertex(bb); st.add_vertex(tc); st.add_vertex(tb)
+		st.add_vertex(bd); st.add_vertex(ba); st.add_vertex(ta)
+		st.add_vertex(bd); st.add_vertex(ta); st.add_vertex(td)
+
+	st.generate_normals()
+	return st.commit()
 
 func _build_seamless_facet_mesh(r_in: float, r_out: float, a0: float, a1: float, midpoint_2d: Vector2, height: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
