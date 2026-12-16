@@ -26,6 +26,15 @@ var _tutorial_center_radius: float = 180.0
 var _dimension_flash: float = 0.0
 var _dimension_flash_color: Color = Color.CYAN
 
+var profiling_enabled: bool = false
+var prof_last_draw_usec: int = 0
+
+var _vignette_tex: GradientTexture2D
+var _glow_tex: GradientTexture2D
+var _unit_hex: PackedVector2Array = PackedVector2Array()
+var _hex_scratch: PackedVector2Array = PackedVector2Array()
+var _sector_dirs: Array[Vector2] = []
+
 func _ready():
 	z_index = -10
 	for scheme_name in ["cyberpunk", "synthwave", "pastel"]:
@@ -39,6 +48,32 @@ func _ready():
 			"size": randf_range(1.5, 3.5),
 			"alpha": randf_range(0.08, 0.28)
 		})
+
+	_vignette_tex = _make_radial_tex(Color(1.0, 1.0, 1.0, 1.0), Color(1.0, 1.0, 1.0, 0.0))
+	_glow_tex = _make_radial_tex(Color(1.0, 1.0, 1.0, 1.0), Color(1.0, 1.0, 1.0, 0.0))
+
+	_unit_hex.resize(7)
+	_hex_scratch.resize(7)
+	for i in range(7):
+		var angle: float = deg_to_rad(float(i % 6) * 60.0)
+		_unit_hex[i] = Vector2(cos(angle), sin(angle))
+
+	for i in range(NUM_SECTORS):
+		var angle: float = deg_to_rad(float(i) * 60.0 + 30.0)
+		_sector_dirs.append(Vector2.RIGHT.rotated(angle))
+
+func _make_radial_tex(center_c: Color, edge_c: Color) -> GradientTexture2D:
+	var tex := GradientTexture2D.new()
+	tex.width = 128
+	tex.height = 128
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	var g := Gradient.new()
+	g.add_point(0.0, center_c)
+	g.add_point(1.0, edge_c)
+	tex.gradient = g
+	return tex
 
 func flash_lane(sector: int, color: Color):
 	var idx: int = posmod(sector, NUM_SECTORS)
@@ -109,6 +144,7 @@ func _process(delta: float):
 	queue_redraw()
 
 func _draw():
+	var prof_t0: int = Time.get_ticks_usec() if profiling_enabled else 0
 	var vp: Vector2 = get_viewport_rect().size
 	var bg_outer: Color = Palette.get_bg_outer()
 	var bg_inner: Color = Palette.get_bg_inner()
@@ -126,19 +162,15 @@ func _draw():
 		var tint := Color(_bg_brightness, _bg_brightness, _bg_brightness, 1.0)
 		draw_texture_rect(bg_tex, draw_rect_area, false, tint)
 		# Soft radial dark center vignette so neon rings and projectiles always pop
-		for v_step in range(4, 0, -1):
-			var vt: float = float(v_step) / 4.0
-			var vc: Color = bg_outer
-			vc.a = (1.0 - vt * 0.75) * (0.48 if _gameplay_active else 0.28)
-			draw_circle(Vector2.ZERO, min(vp.x, vp.y) * 0.45 * vt, vc)
+		var vig_r: float = min(vp.x, vp.y) * 0.45
+		var vig_c: Color = bg_outer
+		vig_c.a = 0.55 if _gameplay_active else 0.34
+		draw_texture_rect(_vignette_tex, Rect2(-vig_r, -vig_r, vig_r * 2.0, vig_r * 2.0), false, vig_c)
 
-	var glow_steps: int = 5
 	var max_bg_r: float = max(vp.x, vp.y) * 0.55
-	for g in range(glow_steps, 0, -1):
-		var t: float = float(g) / float(glow_steps)
-		var c: Color = bg_inner
-		c.a = (1.0 - t * 0.85) * (0.18 + pulse * 0.12)
-		draw_circle(Vector2.ZERO, max_bg_r * t, c)
+	var glow_c: Color = bg_inner
+	glow_c.a = 0.22 + pulse * 0.14
+	draw_texture_rect(_glow_tex, Rect2(-max_bg_r, -max_bg_r, max_bg_r * 2.0, max_bg_r * 2.0), false, glow_c)
 
 	# 2. Ambient drifting motes
 	for m in _motes:
@@ -151,8 +183,7 @@ func _draw():
 	var half_w: float = max(200.0, vp.x * 0.5)
 	var half_h: float = max(200.0, vp.y * 0.5)
 	for i in range(NUM_SECTORS):
-		var angle: float = deg_to_rad(float(i) * 60.0 + 30.0)
-		var dir: Vector2 = Vector2.RIGHT.rotated(angle)
+		var dir: Vector2 = _sector_dirs[i]
 		var base_c: Color = accent
 		base_c.a = 0.07 + pulse * 0.04
 		var flash_amt: float = _lane_flashes[i]
@@ -224,9 +255,10 @@ func _draw():
 			Vector2(edge_x - 18.0, 24.0)
 		]), sc, 4.0, true)
 
+	if profiling_enabled:
+		prof_last_draw_usec = Time.get_ticks_usec() - prof_t0
+
 func _draw_hex_outline(radius: float, color: Color, width: float):
-	var pts := PackedVector2Array()
 	for i in range(7):
-		var angle: float = deg_to_rad(float(i % 6) * 60.0)
-		pts.append(Vector2(radius, 0.0).rotated(angle))
-	draw_polyline(pts, color, width, true)
+		_hex_scratch[i] = _unit_hex[i] * radius
+	draw_polyline(_hex_scratch, color, width, true)

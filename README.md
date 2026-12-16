@@ -22,7 +22,7 @@
 * **Hybrid 2D ↔ 3D `SubViewport` Stage (`scenes/stage_3d.tscn`, `scripts/stage_3d.gd`):** All `Area2D` hitbox math stays strictly in 2D. At `x1–x2`, the 3D `SubViewport` sleeps (`UPDATE_DISABLED`, zero 3D GPU cost). At `x3–x5`, it triggers a **2D ↔ 3D transformation light wave** (`TransitionRing`, `CoreLight` surge, 2D bloom flash, and `SynthEngine.play_dimension_shift_sfx()`), crossfades seamlessly, and tilts into **Tactical Arcade Tilt** (`14°` → `20°` → `25°` pitch + gentle beat sway) with stepped metallic 3D rings lit by an orbiting specular `OrbitLight`, a floating crystal core, bevel-shaded SVG `Sprite3D` projectiles (`assets/projectile_3d_bevel.gdshader`), and 3D floor rails.
 * **Hi-Res Theme Backdrops & Vectorized `.svg` Sprites:** Theme backdrops (`assets/textures/bg_*.png`, dimmed during gameplay with a dark center vignette for contrast) and `app_icon.png` are paired with `potrace`-vectorized `.svg` projectile/powerup sprites (`assets/vectors/proj_*.svg`, traced from `assets/sources/proj_*.png`) for scalable, low-footprint mobile assets.
 * **Procedural Beat-Reactive Arena (`scripts/arena_bg.gd`):** Renders a themed radial vignette, 6 sector spawn-lane rails with per-spawn flashes, pulsing hexagonal radar rings, and expanding shockwaves.
-* **5-Tier Evolving Procedural Synth (`scripts/global/synth_engine.gd`):** Sample-accurate 64-step (4-bar `Am → F → C → G`) sequencer with a 32-voice DSP pool, 1-pole LP/HP filters, stereo panning, and soft-clip saturation. Evolves across 5 intensity tiers (`PULSE` 118 BPM → `GROOVE` → `DRIVE` → `SURGE` → `OVERDRIVE` 150+ BPM) with harmonized chord-aware SFX and a core-danger tension layer.
+* **5-Tier Evolving Procedural Synth (`scripts/global/synth_engine.gd`):** Sample-accurate 64-step (4-bar `Am → F → C → G`) sequencer with a 24-voice 22.05 kHz chunked LUT DSP pool (`push_buffer`), 1-pole LP/HP filters, stereo panning, and soft-clip saturation. Evolves across 5 intensity tiers (`PULSE` 118 BPM → `GROOVE` → `DRIVE` → `SURGE` → `OVERDRIVE` 150+ BPM) with harmonized chord-aware SFX and a core-danger tension layer.
 
 ## 4. Project Structure
 
@@ -43,14 +43,16 @@ Hexagon-Shooter/
 │   ├── ui.gd                  # Neon glass styling, score pop, music pill, Slow-Mo bar, touch hints
 │   ├── palette.gd             # Theme palettes (Cyberpunk, Synthwave, Pastel) with bg/accent tints
 │   └── global/
-│       └── synth_engine.gd    # 32-voice DSP synth, 4-bar 5-tier sequencer, beat/step/tier signals
+│       └── synth_engine.gd    # 24-voice 22.05 kHz DSP synth, 4-bar 5-tier sequencer, beat/step/tier signals
 ├── assets/
 │   ├── face_shader.gdshader   # Local-UV neon glass & Focus rim shader
 │   └── projectile_shader.gdshader # White-hot core + HDR neon edge shader
 ├── tests/
-│   └── verify_game.gd         # Automated headless verification suite (104 assertions)
+│   └── verify_game.gd         # Automated headless verification suite (118 assertions)
 ├── fastlane/metadata/android/ # F-Droid store metadata & changelogs
 ├── scripts/dev/
+│   ├── benchmark_android.sh   # Staged Android APK benchmark & dumpsys gfxinfo runner
+│   ├── benchmark_harness.gd   # Dev-only 4-phase deterministic profiling autoload
 │   ├── export_android.sh      # Clean staging APK export script
 │   ├── export_linux.sh        # Clean staging Linux x86_64 export script
 │   ├── generate_keystores.sh  # Offline release/repo keystore generator
@@ -76,7 +78,7 @@ godot --headless --path . --quit-after 60
 ## 6. Android Build, AVD & Live Device Debugging
 
 * **Package ID:** `eu.nekrodomos.hexagonshooter` · **License:** MIT · **Permissions:** None
-* **Rendering:** Vulkan `mobile` (`hdr_2d=true`) with automatic OpenGL ES 3.0 fallback (`fallback_to_opengl3=true`)
+* **Rendering:** Android mobile defaults to `gl_compatibility` (OpenGL ES 3.0) for locked 60 FPS on mobile GPUs; desktop uses `mobile` (Vulkan, `hdr_2d=true`) with automatic OpenGL ES 3.0 fallback (`fallback_to_opengl3=true`).
 * **Mobile Lifecycle:** Portrait orientation lock, display cutout / gesture-bar safe-area HUD padding, automatic pause + `SynthEngine` suspension when backgrounded, Android Back (`KEY_BACK` / `ui_cancel` / `NOTIFICATION_WM_GO_BACK_REQUEST`) navigation, and a zero-permission **Main Menu → About** modal with **Report Bug** (pre-filled GitHub Issue), **Copy Diagnostics**, and runtime **Open-Source Licenses** (`Engine.get_license_text()`).
 
 ### Exporting APKs Locally

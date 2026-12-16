@@ -47,6 +47,8 @@ var _last_back_msec: int = -1000
 # Pre-warmed CPUParticles2D pool
 var _particle_pool: Array[CPUParticles2D] = []
 var _particle_cursor: int = 0
+var _last_pill_tier: String = ""
+var _last_pill_bpm: int = -1
 
 func _ready():
 	_load_highscore()
@@ -152,9 +154,15 @@ func _process(delta: float):
 	else:
 		camera.offset = Vector2.ZERO
 
-	# Update HUD music pill continuously
+	# Update HUD music pill only when tier or rounded BPM changes
 	if game_active:
-		ui.update_music_pill(SynthEngine.get_tier_name(), SynthEngine.get_bpm())
+		var tier_name: String = SynthEngine.get_tier_name()
+		var bpm_val: float = SynthEngine.get_bpm()
+		var bpm_round: int = int(round(bpm_val))
+		if tier_name != _last_pill_tier or bpm_round != _last_pill_bpm:
+			_last_pill_tier = tier_name
+			_last_pill_bpm = bpm_round
+			ui.update_music_pill(tier_name, bpm_val)
 
 func _on_game_start():
 	_begin_run(not tutorial_completed)
@@ -172,6 +180,8 @@ func _begin_run(start_with_tutorial: bool):
 	_has_shifted = false
 	_last_spawn_color = Color.TRANSPARENT
 	_steps_since_last_spawn = 99
+	_last_pill_tier = ""
+	_last_pill_bpm = -1
 	activate_slow_motion(false)
 	get_tree().paused = false
 	Engine.time_scale = 1.0

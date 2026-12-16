@@ -49,9 +49,14 @@ var _time: float = 0.0
 
 var _face_mirrors: Dictionary = {}       # 2D Face instance_id -> {mesh, mat, crest}
 var _proj_mirrors: Dictionary = {}       # 2D Projectile instance_id -> {node, mat, kind}
+var _proj_pool: Array[Dictionary] = []   # Pooled {node: Sprite3D, mat: ShaderMaterial}
 var _proj_textures: Dictionary = {}      # kind -> Texture2D
 var _core_mat: StandardMaterial3D
 var _floor_mat: StandardMaterial3D
+var _last_applied_blend: float = -1.0
+
+var profiling_enabled: bool = false
+var prof_last_process_usec: int = 0
 
 func _ready():
 	stage_texture.texture = sub_viewport.get_texture()
@@ -68,6 +73,7 @@ func _ready():
 
 	_load_projectile_textures()
 	_build_arena_floor()
+	_prewarm_projectile_pool(8)
 
 func setup(hex_node: Node2D, proj_container: Node2D):
 	hexagon_2d = hex_node
@@ -105,9 +111,11 @@ func reset_2d_immediately():
 	target_pitch_deg = 0.0
 	current_sway_deg = 0.0
 	target_sway_deg = 0.0
+	_last_applied_blend = -1.0
 	_apply_blend_visibility()
 
 func _process(delta: float):
+	var prof_t0: int = Time.get_ticks_usec() if profiling_enabled else 0
 	_time += delta
 	var blend_speed: float = 2.8 if target_blend > blend_3d else 3.4
 	blend_3d = move_toward(blend_3d, target_blend, delta * blend_speed)
@@ -122,12 +130,16 @@ func _process(delta: float):
 
 	_apply_blend_visibility()
 	if blend_3d <= 0.001:
+		if profiling_enabled:
+			prof_last_process_usec = Time.get_ticks_usec() - prof_t0
 		return
 
 	_sync_camera_projection()
 	_sync_hexagon_3d(delta)
 	_sync_projectiles_3d(delta)
 	_sync_transition_fx()
+	if profiling_enabled:
+		prof_last_process_usec = Time.get_ticks_usec() - prof_t0
 
 func _sync_transition_fx():
 	if _transition_flash > 0.01:
@@ -144,6 +156,9 @@ func _sync_transition_fx():
 		transition_ring.visible = false
 
 func _apply_blend_visibility():
+	if is_equal_approx(blend_3d, _last_applied_blend):
+		return
+	_last_applied_blend = blend_3d
 	var active: bool = blend_3d > 0.001
 	sub_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
 	stage_texture.visible = active
@@ -346,6 +361,20 @@ func _sync_hexagon_3d(delta: float):
 	containment_ring.rotation.y -= delta * 0.9
 	containment_ring.rotation.x = sin(_time * 1.5) * 0.28
 
+func _prewarm_projectile_pool(count: int):
+	for i in range(count):
+		_proj_pool.append(_create_pooled_proj_mirror())
+
+func _create_pooled_proj_mirror() -> Dictionary:
+	var sp := Sprite3D.new()
+	sp.axis = Vector3.AXIS_Y
+	sp.visible = false
+	var mat := ShaderMaterial.new()
+	mat.shader = PROJ_BEVEL_SHADER
+	sp.material_override = mat
+	projectiles_3d_root.add_child(sp)
+	return {"node": sp, "mat": mat}
+
 func _sync_projectiles_3d(delta: float):
 	var pulse: float = SynthEngine.get_beat_pulse()
 	var alive_ids: Dictionary = {}
@@ -355,8 +384,9 @@ func _sync_projectiles_3d(delta: float):
 		var pid: int = p.get_instance_id()
 		alive_ids[pid] = true
 		if not _proj_mirrors.has(pid):
-			var sp := Sprite3D.new()
-			sp.axis = Vector3.AXIS_Y
+			var pooled: Dictionary = _proj_pool.pop_back() if not _proj_pool.is_empty() else _create_pooled_proj_mirror()
+			var sp: Sprite3D = pooled["node"]
+			var mat: ShaderMaterial = pooled["mat"]
 			var pdata: ProjectileData = p.projectile_data
 			var is_pwr: bool = pdata != null and pdata.is_powerup
 			var kind: String = "powerup" if is_pwr else (pdata.movement_pattern if pdata else "straight")
@@ -364,14 +394,12 @@ func _sync_projectiles_3d(delta: float):
 			sp.texture = tex
 			var tex_w: float = max(1.0, tex.get_size().x) if tex else 256.0
 			sp.pixel_size = (0.54 if is_pwr else 0.46) / tex_w
+			sp.rotation = Vector3.ZERO
+			sp.visible = true
 
-			var mat := ShaderMaterial.new()
-			mat.shader = PROJ_BEVEL_SHADER
 			mat.set_shader_parameter("icon_tex", tex)
 			mat.set_shader_parameter("is_powerup", 1.0 if is_pwr else 0.0)
-			sp.material_override = mat
 
-			projectiles_3d_root.add_child(sp)
 			_proj_mirrors[pid] = {"node": sp, "mat": mat, "kind": kind}
 
 		var m_entry: Dictionary = _proj_mirrors[pid]
@@ -388,7 +416,9 @@ func _sync_projectiles_3d(delta: float):
 
 	for pid in _proj_mirrors.keys():
 		if not alive_ids.has(pid):
-			var dead: Node3D = _proj_mirrors[pid]["node"]
+			var entry: Dictionary = _proj_mirrors[pid]
+			var dead: Sprite3D = entry["node"]
 			if is_instance_valid(dead):
-				dead.queue_free()
+				dead.visible = false
+				_proj_pool.append({"node": dead, "mat": entry["mat"]})
 			_proj_mirrors.erase(pid)

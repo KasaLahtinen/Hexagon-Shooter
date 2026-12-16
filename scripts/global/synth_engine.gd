@@ -8,8 +8,10 @@ signal step_triggered(step_in_phrase: int, step_in_bar: int, bar_index: int)
 signal beat_triggered(beat_in_bar: int, bar_index: int)
 signal tier_changed(new_tier: int, tier_name: String)
 
-const POOL_SIZE: int = 32
-const SAMPLE_HZ: float = 44100.0
+const POOL_SIZE: int = 24
+const SAMPLE_HZ: float = 22050.0
+const INV_SAMPLE_HZ: float = 1.0 / SAMPLE_HZ
+const SINE_LUT_SIZE: int = 256
 const STEPS_PER_BAR: int = 16
 const BARS_PER_PHRASE: int = 4
 const STEPS_PER_PHRASE: int = 64
@@ -31,17 +33,26 @@ class Voice:
 	var type: int = 0 # 0: Square, 1: Noise, 2: Sine, 3: Saw, 4: Triangle
 	var phase: float = 0.0
 	var freq: float = 440.0
+	var phase_inc: float = 440.0 / 22050.0
 	var freq_slide_mul: float = 1.0
+	var has_slide: bool = false
 	var amp: float = 0.0
 	var amp_decay_mul: float = 0.999
 	var cutoff: float = 1.0
 	var lp_state: float = 0.0
 	var hp_mode: bool = false
 	var pan: float = 0.0 # -1.0 left .. 1.0 right
+	var gain_l: float = 1.0
+	var gain_r: float = 1.0
 
 var player: AudioStreamPlayer
 var playback: AudioStreamGeneratorPlayback
 var voices: Array[Voice] = []
+var _active_voices: Array[Voice] = []
+var _sine_lut: PackedFloat32Array = PackedFloat32Array()
+var _mix_l: PackedFloat32Array = PackedFloat32Array()
+var _mix_r: PackedFloat32Array = PackedFloat32Array()
+var _frame_buf: PackedVector2Array = PackedVector2Array()
 
 # Sequencer & Musical State
 var current_bpm: float = 112.0
@@ -65,8 +76,19 @@ var master_lp_r: float = 0.0
 # Queued step notifications emitted safely in _process
 var _pending_steps: Array[int] = []
 
+# Opt-in profiling counters (zero overhead when false)
+var profiling_enabled: bool = false
+var prof_last_fill_usec: int = 0
+var prof_last_frames_filled: int = 0
+var prof_last_active_voices: int = 0
+var prof_underrun_count: int = 0
+
 func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_sine_lut.resize(SINE_LUT_SIZE)
+	for i in range(SINE_LUT_SIZE):
+		_sine_lut[i] = sin((float(i) / float(SINE_LUT_SIZE)) * TAU)
+
 	for i in range(POOL_SIZE):
 		voices.append(Voice.new())
 
@@ -75,7 +97,7 @@ func _ready():
 
 	var stream = AudioStreamGenerator.new()
 	stream.mix_rate = SAMPLE_HZ
-	stream.buffer_length = 0.08
+	stream.buffer_length = 0.10
 	player.stream = stream
 	player.play()
 	playback = player.get_stream_playback()
@@ -103,66 +125,158 @@ func _process(delta: float):
 func _fill_buffer():
 	if not playback:
 		return
-	var frames_available = playback.get_frames_available()
+	var frames_available: int = playback.get_frames_available()
 	if frames_available <= 0:
 		return
 
-	for i in range(frames_available):
-		sample_counter += 1
+	var prof_t0: int = 0
+	if profiling_enabled:
+		prof_t0 = Time.get_ticks_usec()
+		if frames_available >= int(SAMPLE_HZ * 0.092):
+			prof_underrun_count += 1
+
+	if _mix_l.size() != frames_available:
+		_mix_l.resize(frames_available)
+		_mix_r.resize(frames_available)
+		_frame_buf.resize(frames_available)
+	_mix_l.fill(0.0)
+	_mix_r.fill(0.0)
+
+	var min_inc: float = 18.0 * INV_SAMPLE_HZ
+	var lut: PackedFloat32Array = _sine_lut
+	var offset: int = 0
+	var remaining: int = frames_available
+
+	while remaining > 0:
+		var until_step: int = maxi(1, samples_per_step - sample_counter)
+		var chunk: int = mini(remaining, until_step)
+		var end_idx: int = offset + chunk
+
+		for vi in range(_active_voices.size() - 1, -1, -1):
+			var v: Voice = _active_voices[vi]
+			var phase: float = v.phase
+			var phase_inc: float = v.phase_inc
+			var slide: float = v.freq_slide_mul
+			var has_slide: bool = v.has_slide
+			var amp: float = v.amp
+			var decay: float = v.amp_decay_mul
+			var cutoff: float = v.cutoff
+			var lp: float = v.lp_state
+			var hp: bool = v.hp_mode
+			var gl: float = v.gain_l
+			var gr: float = v.gain_r
+
+			match v.type:
+				0: # Square
+					for i in range(offset, end_idx):
+						if has_slide:
+							phase_inc = maxf(min_inc, phase_inc * slide)
+						amp *= decay
+						if amp < 0.001:
+							v.active = false
+							break
+						phase += phase_inc
+						if phase >= 1.0:
+							phase -= 1.0
+						var raw: float = 1.0 if phase < 0.5 else -1.0
+						lp += cutoff * (raw - lp)
+						var out: float = ((raw - lp) if hp else lp) * amp
+						_mix_l[i] += out * gl
+						_mix_r[i] += out * gr
+				1: # Noise
+					for i in range(offset, end_idx):
+						amp *= decay
+						if amp < 0.001:
+							v.active = false
+							break
+						var raw: float = randf() * 2.0 - 1.0
+						lp += cutoff * (raw - lp)
+						var out: float = ((raw - lp) if hp else lp) * amp
+						_mix_l[i] += out * gl
+						_mix_r[i] += out * gr
+				2: # Sine (256-entry LUT)
+					for i in range(offset, end_idx):
+						if has_slide:
+							phase_inc = maxf(min_inc, phase_inc * slide)
+						amp *= decay
+						if amp < 0.001:
+							v.active = false
+							break
+						phase += phase_inc
+						if phase >= 1.0:
+							phase -= 1.0
+						var raw: float = lut[int(phase * 256.0) & 255]
+						lp += cutoff * (raw - lp)
+						var out: float = ((raw - lp) if hp else lp) * amp
+						_mix_l[i] += out * gl
+						_mix_r[i] += out * gr
+				3: # Saw
+					for i in range(offset, end_idx):
+						if has_slide:
+							phase_inc = maxf(min_inc, phase_inc * slide)
+						amp *= decay
+						if amp < 0.001:
+							v.active = false
+							break
+						phase += phase_inc
+						if phase >= 1.0:
+							phase -= 1.0
+						var raw: float = (phase * 2.0) - 1.0
+						lp += cutoff * (raw - lp)
+						var out: float = ((raw - lp) if hp else lp) * amp
+						_mix_l[i] += out * gl
+						_mix_r[i] += out * gr
+				4: # Triangle
+					for i in range(offset, end_idx):
+						if has_slide:
+							phase_inc = maxf(min_inc, phase_inc * slide)
+						amp *= decay
+						if amp < 0.001:
+							v.active = false
+							break
+						phase += phase_inc
+						if phase >= 1.0:
+							phase -= 1.0
+						var raw: float = 1.0 - absf(phase * 4.0 - 2.0)
+						lp += cutoff * (raw - lp)
+						var out: float = ((raw - lp) if hp else lp) * amp
+						_mix_l[i] += out * gl
+						_mix_r[i] += out * gr
+
+			v.phase = phase
+			v.phase_inc = phase_inc
+			v.amp = amp
+			v.lp_state = lp
+			if not v.active:
+				_active_voices.remove_at(vi)
+
+		sample_counter += chunk
 		if sample_counter >= samples_per_step:
 			sample_counter -= samples_per_step
 			_play_step(current_step)
 			_pending_steps.append(current_step)
 			current_step = (current_step + 1) % STEPS_PER_PHRASE
 
-		var mix_l: float = 0.0
-		var mix_r: float = 0.0
+		offset = end_idx
+		remaining -= chunk
 
-		for v in voices:
-			if not v.active:
-				continue
+	var eff_mc: float = clampf(master_cutoff * (2.0 - master_cutoff), 0.04, 1.0)
+	var lp_l: float = master_lp_l
+	var lp_r: float = master_lp_r
+	for i in range(frames_available):
+		lp_l += eff_mc * (_mix_l[i] - lp_l)
+		lp_r += eff_mc * (_mix_r[i] - lp_r)
+		var sl: float = lp_l * 1.15
+		var sr: float = lp_r * 1.15
+		_frame_buf[i] = Vector2(sl / (1.0 + absf(sl)), sr / (1.0 + absf(sr)))
+	master_lp_l = lp_l
+	master_lp_r = lp_r
+	playback.push_buffer(_frame_buf)
 
-			v.freq = max(18.0, v.freq * v.freq_slide_mul)
-			v.amp *= v.amp_decay_mul
-			if v.amp < 0.001:
-				v.active = false
-				continue
-
-			v.phase += v.freq / SAMPLE_HZ
-			if v.phase >= 1.0:
-				v.phase -= 1.0
-
-			var raw: float = 0.0
-			match v.type:
-				0: # Square
-					raw = 1.0 if v.phase < 0.5 else -1.0
-				1: # Noise
-					raw = randf() * 2.0 - 1.0
-				2: # Sine
-					raw = sin(v.phase * TAU)
-				3: # Saw
-					raw = (v.phase * 2.0) - 1.0
-				4: # Triangle
-					raw = 1.0 - abs(v.phase * 4.0 - 2.0)
-
-			# 1-pole LP / HP filter per voice
-			v.lp_state += v.cutoff * (raw - v.lp_state)
-			var filtered: float = (raw - v.lp_state) if v.hp_mode else v.lp_state
-			var out: float = filtered * v.amp
-
-			var pan_r: float = clamp((v.pan + 1.0) * 0.5, 0.0, 1.0)
-			var pan_l: float = 1.0 - pan_r
-			mix_l += out * (0.5 + pan_l * 0.5)
-			mix_r += out * (0.5 + pan_r * 0.5)
-
-		# Master 1-pole low-pass filter
-		master_lp_l += master_cutoff * (mix_l - master_lp_l)
-		master_lp_r += master_cutoff * (mix_r - master_lp_r)
-
-		# Soft-clip saturation
-		var out_l: float = (master_lp_l * 1.15) / (1.0 + abs(master_lp_l * 1.15))
-		var out_r: float = (master_lp_r * 1.15) / (1.0 + abs(master_lp_r * 1.15))
-		playback.push_frame(Vector2(out_l, out_r))
+	if profiling_enabled:
+		prof_last_fill_usec = Time.get_ticks_usec() - prof_t0
+		prof_last_frames_filled = frames_available
+		prof_last_active_voices = _active_voices.size()
 
 ## Advances the sequencer by `steps` 16th-note steps (useful for deterministic testing).
 func step_sequencer_for_test(steps: int) -> Array[Vector2]:
@@ -303,17 +417,26 @@ func _assign_voice(
 		v_hp: bool,
 		v_pan: float
 	):
+	var was_active: bool = v.active
 	v.active = true
 	v.type = v_type
 	v.freq = v_freq
-	v.freq_slide_mul = v_slide_mul
+	v.freq_slide_mul = v_slide_mul * v_slide_mul
+	v.has_slide = not is_equal_approx(v.freq_slide_mul, 1.0)
 	v.amp = v_amp
-	v.amp_decay_mul = v_decay_mul
-	v.cutoff = clamp(v_cutoff, 0.02, 1.0)
+	v.amp_decay_mul = v_decay_mul * v_decay_mul
+	var c: float = clampf(v_cutoff, 0.02, 1.0)
+	v.cutoff = clampf(c * (2.0 - c), 0.04, 1.0)
 	v.lp_state = 0.0
 	v.hp_mode = v_hp
-	v.pan = clamp(v_pan, -1.0, 1.0)
+	v.pan = clampf(v_pan, -1.0, 1.0)
 	v.phase = 0.0
+	v.phase_inc = maxf(18.0, v.freq) * INV_SAMPLE_HZ
+	var pan_r: float = clampf((v.pan + 1.0) * 0.5, 0.0, 1.0)
+	v.gain_l = 0.5 + (1.0 - pan_r) * 0.5
+	v.gain_r = 0.5 + pan_r * 0.5
+	if not was_active:
+		_active_voices.append(v)
 
 func _play_step(step: int):
 	var step_in_bar: int = step % STEPS_PER_BAR
