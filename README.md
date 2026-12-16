@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-38f2ff?style=for-the-badge)](LICENSE)
 [![Website](https://img.shields.io/badge/Website-hexagon.nekrodomos.eu-ff3e7f?style=for-the-badge)](https://hexagon.nekrodomos.eu/)
 [![F-Droid Repo](https://img.shields.io/badge/F--Droid-fdroid.nekrodomos.eu-1976D2?style=for-the-badge&logo=f-droid&logoColor=white)](https://fdroid.nekrodomos.eu/)
-[![Buy Me A Coffee](https://img.shields.io/badge/Buy_Me_A_Coffee-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/kasalahtinen)
+[![Buy Me A Beer](https://img.shields.io/badge/Buy_Me_A_Beer-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/kasalahtinen)
 
 ## 1. Introduction
 
@@ -93,7 +93,7 @@ godot --headless --path . --quit-after 60
 
 * **Package ID:** `eu.nekrodomos.hexagonshooter` · **License:** MIT · **Permissions:** `android.permission.INTERNET` only (zero network calls unless you tap Sign In or Leaderboard)
 * **Rendering:** Android mobile defaults to `gl_compatibility` (OpenGL ES 3.0) for locked 60 FPS on mobile GPUs; desktop uses `mobile` (Vulkan, `hdr_2d=true`) with automatic OpenGL ES 3.0 fallback (`fallback_to_opengl3=true`).
-* **Mobile Lifecycle:** Portrait orientation lock, display cutout / gesture-bar safe-area HUD padding, automatic pause + `SynthEngine` suspension when backgrounded, Android Back (`KEY_BACK` / `ui_cancel` / `NOTIFICATION_WM_GO_BACK_REQUEST`) navigation, and a zero-permission **Main Menu → About** modal with an in-app **Bug / Feedback** modal (`POST /v1/feedback` to GitHub Issues when signed in, plus **Open on GitHub** fallback), **Copy Diagnostics**, **Buy Me a Coffee** support link, and runtime **Open-Source Licenses** (`Engine.get_license_text()`).
+* **Mobile Lifecycle:** Portrait orientation lock, display cutout / gesture-bar safe-area HUD padding, automatic pause + `SynthEngine` suspension when backgrounded, Android Back (`KEY_BACK` / `ui_cancel` / `NOTIFICATION_WM_GO_BACK_REQUEST`) navigation, and a zero-permission **Main Menu → About** modal with an in-app **Bug / Feedback** modal (`POST /v1/feedback` to GitHub Issues when signed in, plus **Open on GitHub** fallback), **Copy Diagnostics**, **Buy Me a Beer** support link, and runtime **Open-Source Licenses** (`Engine.get_license_text()`).
 
 ### Exporting APKs Locally
 
@@ -156,4 +156,4 @@ adb -s emulator-5554 logcat -s godot:* AndroidRuntime:E
 
 Hexagon Shooter is 100% free, open-source, ad-free, and offline. If you enjoy playing it, you can support development here:
 
-[![Buy Me A Coffee](https://img.shields.io/badge/Buy_Me_A_Coffee-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/kasalahtinen)
+[![Buy Me A Beer](https://img.shields.io/badge/Buy_Me_A_Beer-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/kasalahtinen)
