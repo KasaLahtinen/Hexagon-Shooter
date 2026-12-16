@@ -102,7 +102,7 @@ Licensing & Privacy:
 
 Official F-Droid requires building **both Godot `4.8-stable` headless editor and Android export templates from source** inside the F-Droid build VM (`scons` + `gradlew generateGodotTemplates`). Note that Official F-Droid signs APKs with F-Droid's own key (different signature from GitHub Releases / `fdroid.nekrodomos.eu`).
 
-Verified `metadata/eu.nekrodomos.hexagonshooter.yml` for a Merge Request to `https://gitlab.com/fdroid/fdroiddata`:
+Verified canonical `metadata/eu.nekrodomos.hexagonshooter.yml` (formatted with `fdroid rewritemeta`, supporting both `armeabi-v7a` and `arm64-v8a`) for a Merge Request to `https://gitlab.com/fdroid/fdroiddata`:
 
 ```yaml
 Categories:
@@ -121,18 +121,22 @@ Repo: https://github.com/KasaLahtinen/Hexagon-Shooter.git
 
 Builds:
   - versionName: 0.1.2
-    versionCode: 1022
+    versionCode: 1021
     commit: v0.1.2
     timeout: 14400
-    output: build/android/hexagon-shooter-0.1.2-arm64-v8a.apk
     sudo:
       - apt-get update
       - apt-get install -y pkg-config clang lld scons python3-zstandard
-      - sdkmanager "platforms;android-36" "build-tools;36.1.0" "cmdline-tools;latest" "ndk;29.0.14206865"
+      - sdkmanager "platforms;android-36" "build-tools;36.1.0" "cmdline-tools;latest"
+        "ndk;29.0.14206865"
+    output: build/android/hexagon-shooter-0.1.2-armeabi-v7a.apk
     srclibs:
       - Godot@4.8-stable
-    prebuild:
-      - sed -i '/^\[preset\.1\.options\]/,/^\[preset\.2\]/{s/^package\/signed=true/package\/signed=false/; s/^version\/name=.*/version\/name="0.1.2"/; s/^version\/code=.*/version\/code=1022/; s|^custom_template/release=.*|custom_template/release="'"$$Godot$$"'/bin/android_release.apk"|}' export_presets.cfg
+    prebuild: sed -i 
+      '/^\[preset\.2\.options\]/,/^\[preset\.3\]/{s/^package\/signed=true/package\/signed=false/;
+      s/^version\/name=.*/version\/name="0.1.2"/; s/^version\/code=.*/version\/code=1021/;
+      s|^custom_template/release=.*|custom_template/release="'"$$Godot$$"'/bin/android_release.apk"|}'
+      export_presets.cfg
     build:
       - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
       - export PATH="$JAVA_HOME/bin:$PATH"
@@ -140,29 +144,77 @@ Builds:
       - export ANDROID_SDK_ROOT=$$SDK$$
       - export ANDROID_NDK_ROOT=$$SDK$$/ndk/29.0.14206865
       - pushd $$Godot$$
-      - scons -j$(nproc) platform=linuxbsd target=editor use_llvm=yes linker=lld x11=no wayland=no alsa=no pulseaudio=no dbus=no speechd=no udev=no fontconfig=no accesskit=no tests=no debug_symbols=no
-      - scons -j$(nproc) platform=android target=template_release arch=arm64 swappy=no accesskit=no debug_symbols=no
+      - scons -j$(nproc) platform=linuxbsd target=editor use_llvm=yes linker=lld x11=no
+        wayland=no alsa=no pulseaudio=no dbus=no speechd=no udev=no fontconfig=no
+        accesskit=no tests=no debug_symbols=no
+      - scons -j$(nproc) platform=android target=template_release arch=arm32 swappy=no
+        accesskit=no debug_symbols=no
       - cd platform/android/java
       - sed -i 's/gradle-8.14.5-bin.zip/gradle-8.14.3-bin.zip/' gradle/wrapper/gradle-wrapper.properties
       - gradlew-fdroid generateGodotTemplates
       - popd
       - mkdir -p ~/.config/godot build/android
-      - printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\n' "$$SDK$$" > ~/.config/godot/editor_settings-4.8.tres
+      - printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path
+        = "%s"\n' "$$SDK$$" > ~/.config/godot/editor_settings-4.8.tres
       - $$Godot$$/bin/godot.linuxbsd.editor.x86_64.llvm --headless --import
-      - $$Godot$$/bin/godot.linuxbsd.editor.x86_64.llvm --headless --export-release "Android Release arm64-v8a" build/android/hexagon-shooter-0.1.2-arm64-v8a.apk
+      - $$Godot$$/bin/godot.linuxbsd.editor.x86_64.llvm --headless --export-release
+        "Android Release armeabi-v7a" build/android/hexagon-shooter-0.1.2-armeabi-v7a.apk
 
-AutoUpdateMode: Version
+  - versionName: 0.1.2
+    versionCode: 1022
+    commit: v0.1.2
+    timeout: 14400
+    sudo:
+      - apt-get update
+      - apt-get install -y pkg-config clang lld scons python3-zstandard
+      - sdkmanager "platforms;android-36" "build-tools;36.1.0" "cmdline-tools;latest"
+        "ndk;29.0.14206865"
+    output: build/android/hexagon-shooter-0.1.2-arm64-v8a.apk
+    srclibs:
+      - Godot@4.8-stable
+    prebuild: sed -i 
+      '/^\[preset\.1\.options\]/,/^\[preset\.2\]/{s/^package\/signed=true/package\/signed=false/;
+      s/^version\/name=.*/version\/name="0.1.2"/; s/^version\/code=.*/version\/code=1022/;
+      s|^custom_template/release=.*|custom_template/release="'"$$Godot$$"'/bin/android_release.apk"|}'
+      export_presets.cfg
+    build:
+      - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+      - export PATH="$JAVA_HOME/bin:$PATH"
+      - export ANDROID_HOME=$$SDK$$
+      - export ANDROID_SDK_ROOT=$$SDK$$
+      - export ANDROID_NDK_ROOT=$$SDK$$/ndk/29.0.14206865
+      - pushd $$Godot$$
+      - scons -j$(nproc) platform=linuxbsd target=editor use_llvm=yes linker=lld x11=no
+        wayland=no alsa=no pulseaudio=no dbus=no speechd=no udev=no fontconfig=no
+        accesskit=no tests=no debug_symbols=no
+      - scons -j$(nproc) platform=android target=template_release arch=arm64 swappy=no
+        accesskit=no debug_symbols=no
+      - cd platform/android/java
+      - sed -i 's/gradle-8.14.5-bin.zip/gradle-8.14.3-bin.zip/' gradle/wrapper/gradle-wrapper.properties
+      - gradlew-fdroid generateGodotTemplates
+      - popd
+      - mkdir -p ~/.config/godot build/android
+      - printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path
+        = "%s"\n' "$$SDK$$" > ~/.config/godot/editor_settings-4.8.tres
+      - $$Godot$$/bin/godot.linuxbsd.editor.x86_64.llvm --headless --import
+      - $$Godot$$/bin/godot.linuxbsd.editor.x86_64.llvm --headless --export-release
+        "Android Release arm64-v8a" build/android/hexagon-shooter-0.1.2-arm64-v8a.apk
+
+AutoUpdateMode: None
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
 CurrentVersion: 0.1.2
 CurrentVersionCode: 1022
 ```
 
 ### Local Build Verification (`registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie`)
-- `fdroid lint eu.nekrodomos.hexagonshooter`: **0 errors**
-- `fdroid build --verbose --test --stop eu.nekrodomos.hexagonshooter:1022`: **Succeeded (`34m3s` on 8 cores)**
-- Output APK: `26,891,292` bytes (`25.65 MiB`), `SHA-256: 1190ec0890767fa3102555ab339d62c89e3f636404856ac819fcc33a572313cc`
-- `aapt2 dump badging` & `permissions`: `eu.nekrodomos.hexagonshooter`, `versionCode='1022'`, `versionName='0.1.2'`, `native-code: 'arm64-v8a'`, **0 permissions**
-- `fdroid scanner`: **0 problems**
+- `fdroid rewritemeta eu.nekrodomos.hexagonshooter` & `fdroid lint eu.nekrodomos.hexagonshooter`: **0 errors**
+- **`1021` (`armeabi-v7a`):** Succeeded (`30m4s` on 8 cores), `28,500,744` bytes (`27.18 MiB`), `SHA-256: 185e11d4d926c02420872ac3c9f4ec83a4a1a0cae2da87ea212cafdaf86d6034`, `aapt2` **0 permissions**, `fdroid scanner` **0 problems**.
+- **`1022` (`arm64-v8a`):** Succeeded (`34m3s` on 8 cores), `26,891,292` bytes (`25.65 MiB`), `SHA-256: 1190ec0890767fa3102555ab339d62c89e3f636404856ac819fcc33a572313cc`, `aapt2` **0 permissions**, `fdroid scanner` **0 problems**, and verified live on `medium_phone` AVD (`Vulkan 1.3.0`, 0 logcat errors).
 
-### Next Step (`fdroiddata` MR)
-- Add a second `Builds` entry (or `armeabi-v7a` preset block) only if submitting both ABIs to `fdroiddata`; single-ABI `arm64-v8a` is verified and ready for the `https://gitlab.com/fdroid/fdroiddata` Merge Request.
+---
+
+## 4. Stage 3 — Opening the `fdroiddata` Merge Request
+1. Fork `https://gitlab.com/fdroid/fdroiddata` on GitLab.
+2. Create a branch named `eu.nekrodomos.hexagonshooter` from `master`.
+3. Add `metadata/eu.nekrodomos.hexagonshooter.yml` with the verified dual-ABI YAML above, commit, and push to your fork.
+4. Wait for the fork's GitLab CI pipeline (lint + `buildserver-trixie` build) to pass, then open the Merge Request against `fdroid/fdroiddata:master`.
