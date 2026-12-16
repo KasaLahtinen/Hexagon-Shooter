@@ -18,9 +18,12 @@ This document tracks licensing compliance and provides ready-to-submit manifests
 
 ---
 
-## 2. Stage 1 — IzzyOnDroid Inclusion Request
+## 2. Stage 1 — IzzyOnDroid Inclusion Request (Skipped)
 
-IzzyOnDroid distributes upstream CI-signed APKs directly from GitHub Releases without recompiling Godot from source, making it the fastest mainstream F-Droid channel while keeping your release signing key (`D2:3E:54:42:02:4C:6E:B3:DA:9E:35:51:E1:4C:2E:42:78:07:D1:A6:45:07:7D:AA:64:BE:71:54:36:BC:3C:DB`) consistent with `fdroid.nekrodomos.eu`.
+> [!NOTE]
+> **Status: Skipped.** IzzyOnDroid's [App Inclusion Policy (`AI policy`)](https://izzyondroid.org/docs/general/AppInclusionPolicy/#ai-policy) opposes apps whose source code or assets were created in part with generative AI tools. Because Hexagon Shooter used AI assistance during refactoring/testing and asset generation (see [CREDITS.md](../CREDITS.md)), we skipped IzzyOnDroid and proceeded directly to **Official F-Droid (`fdroiddata`)**, which has no blanket anti-AI restriction and evaluates submissions strictly on FOSS licensing, zero trackers, and clean from-source builds.
+
+IzzyOnDroid distributes upstream CI-signed APKs directly from GitHub Releases without recompiling Godot from source, making it an alternative channel when eligible while keeping your release signing key (`D2:3E:54:42:02:4C:6E:B3:DA:9E:35:51:E1:4C:2E:42:78:07:D1:A6:45:07:7D:AA:64:BE:71:54:36:BC:3C:DB`) consistent with `fdroid.nekrodomos.eu`.
 
 File an **App Inclusion Request** at `https://codeberg.org/IzzyOnDroid/repodata/issues/new/choose` (matches `.forgejo/issue_template/app-inclusion-request.yaml`):
 
@@ -99,7 +102,7 @@ Licensing & Privacy:
 
 Official F-Droid requires building **both Godot `4.8-stable` headless editor and Android export templates from source** inside the F-Droid build VM (`scons` + `gradlew generateGodotTemplates`). Note that Official F-Droid signs APKs with F-Droid's own key (different signature from GitHub Releases / `fdroid.nekrodomos.eu`).
 
-Draft `metadata/eu.nekrodomos.hexagonshooter.yml` for a Merge Request to `https://gitlab.com/fdroid/fdroiddata`:
+Verified `metadata/eu.nekrodomos.hexagonshooter.yml` for a Merge Request to `https://gitlab.com/fdroid/fdroiddata`:
 
 ```yaml
 Categories:
@@ -121,30 +124,32 @@ Builds:
     versionCode: 1022
     commit: v0.1.2
     timeout: 14400
+    output: build/android/hexagon-shooter-0.1.2-arm64-v8a.apk
     sudo:
       - apt-get update
-      - apt-get install -y pkgconf clang scons openjdk-17-jdk-headless
+      - apt-get install -y pkg-config clang lld scons python3-zstandard
+      - sdkmanager "platforms;android-36" "build-tools;36.1.0" "cmdline-tools;latest" "ndk;29.0.14206865"
     srclibs:
       - Godot@4.8-stable
     prebuild:
-      - sed -i 's/use_gradle_build=false/use_gradle_build=true/' export_presets.cfg
+      - sed -i '/^\[preset\.1\.options\]/,/^\[preset\.2\]/{s/^package\/signed=true/package\/signed=false/; s/^version\/name=.*/version\/name="0.1.2"/; s/^version\/code=.*/version\/code=1022/; s|^custom_template/release=.*|custom_template/release="'"$$Godot$$"'/bin/android_release.apk"|}' export_presets.cfg
     build:
-      - export JAVA_HOME=$(dirname $(dirname $(readlink -f $(which javac))))
+      - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+      - export PATH="$JAVA_HOME/bin:$PATH"
       - export ANDROID_HOME=$$SDK$$
       - export ANDROID_SDK_ROOT=$$SDK$$
-      - export ANDROID_NDK_ROOT=$$NDK$$
+      - export ANDROID_NDK_ROOT=$$SDK$$/ndk/29.0.14206865
       - pushd $$Godot$$
-      - scons -j`nproc` platform=linuxbsd target=editor use_llvm=yes tools=yes
-      - scons -j`nproc` platform=android arch=arm64v8 production=yes target=template_release
+      - scons -j$(nproc) platform=linuxbsd target=editor use_llvm=yes linker=lld x11=no wayland=no alsa=no pulseaudio=no dbus=no speechd=no udev=no fontconfig=no accesskit=no tests=no debug_symbols=no
+      - scons -j$(nproc) platform=android target=template_release arch=arm64 swappy=no accesskit=no debug_symbols=no
       - cd platform/android/java
-      - ./gradlew generateGodotTemplates
+      - sed -i 's/gradle-8.14.5-bin.zip/gradle-8.14.3-bin.zip/' gradle/wrapper/gradle-wrapper.properties
+      - gradlew-fdroid generateGodotTemplates
       - popd
-      - mkdir -p ~/.config/godot
+      - mkdir -p ~/.config/godot build/android
       - printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\n' "$$SDK$$" > ~/.config/godot/editor_settings-4.8.tres
-      - sed -i '/custom_template\/release/s|=.*|="'"$$Godot$$"'/bin/android_release.apk"|' export_presets.cfg
       - $$Godot$$/bin/godot.linuxbsd.editor.x86_64.llvm --headless --import
-      - $$Godot$$/bin/godot.linuxbsd.editor.x86_64.llvm --headless --export-release "Android Release arm64-v8a" ../hexagon-shooter-0.1.2-arm64-v8a.apk
-    output: ../hexagon-shooter-0.1.2-arm64-v8a.apk
+      - $$Godot$$/bin/godot.linuxbsd.editor.x86_64.llvm --headless --export-release "Android Release arm64-v8a" build/android/hexagon-shooter-0.1.2-arm64-v8a.apk
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
@@ -152,6 +157,12 @@ CurrentVersion: 0.1.2
 CurrentVersionCode: 1022
 ```
 
-### Before Opening the `fdroiddata` MR
-1. Test the recipe locally with `fdroid build -v -l eu.nekrodomos.hexagonshooter` (needs Docker/QEMU + ~30 GB disk for Godot compilation).
-2. Add a second `Builds` entry (or `armeabi-v7a` preset block) if submitting both ABIs to `fdroiddata`.
+### Local Build Verification (`registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie`)
+- `fdroid lint eu.nekrodomos.hexagonshooter`: **0 errors**
+- `fdroid build --verbose --test --stop eu.nekrodomos.hexagonshooter:1022`: **Succeeded (`34m3s` on 8 cores)**
+- Output APK: `26,891,292` bytes (`25.65 MiB`), `SHA-256: 1190ec0890767fa3102555ab339d62c89e3f636404856ac819fcc33a572313cc`
+- `aapt2 dump badging` & `permissions`: `eu.nekrodomos.hexagonshooter`, `versionCode='1022'`, `versionName='0.1.2'`, `native-code: 'arm64-v8a'`, **0 permissions**
+- `fdroid scanner`: **0 problems**
+
+### Next Step (`fdroiddata` MR)
+- Add a second `Builds` entry (or `armeabi-v7a` preset block) only if submitting both ABIs to `fdroiddata`; single-ABI `arm64-v8a` is verified and ready for the `https://gitlab.com/fdroid/fdroiddata` Merge Request.
