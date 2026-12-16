@@ -799,7 +799,7 @@ func _on_open_github_fallback_pressed() -> void:
 func _on_close_feedback_pressed() -> void:
 	set_feedback_visible(false)
 
-## Returns the Buy Me a Coffee support URL opened by the About modal's support button.
+## Returns the Buy Me a Beer (buymeacoffee.com) support URL opened by the About modal's support button.
 func build_support_url() -> String:
 	return SUPPORT_URL
 
@@ -839,7 +839,7 @@ func _on_report_bug_pressed() -> void:
 
 func _on_support_pressed() -> void:
 	copy_status_label.modulate = Color(1.0, 0.87, 0.0)
-	copy_status_label.text = "OPENING BUY ME A COFFEE IN BROWSER..."
+	copy_status_label.text = "OPENING BUY ME A BEER IN BROWSER..."
 	OS.shell_open(build_support_url())
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -603,7 +603,7 @@ offset_top = 180.0
 offset_right = 592.0
 offset_bottom = 232.0
 theme_override_font_sizes/font_size = 20
-text = "BUY ME A COFFEE"
+text = "BUY ME A BEER"
 
 [node name="CopyStatusLabel" type="Label" parent="AboutModal/Card"]
 layout_mode = 1
