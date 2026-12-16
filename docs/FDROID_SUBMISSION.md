@@ -121,21 +121,21 @@ RepoType: git
 Repo: https://github.com/KasaLahtinen/Hexagon-Shooter.git
 
 Builds:
-  - versionName: 0.1.3
-    versionCode: 1031
-    commit: 70e9b58673c8bc61819c04b915951362d8dfc515
+  - versionName: 0.1.5
+    versionCode: 1051
+    commit: a181598a2fedb4b2ed641aa5bdf1a441e4e6ed88
     timeout: 14400
     sudo:
       - apt-get update
       - apt-get install -y pkg-config clang lld scons python3-zstandard
       - sdkmanager "platforms;android-36" "build-tools;36.1.0" "cmdline-tools;latest"
         "ndk;29.0.14206865"
-    output: build/android/hexagon-shooter-0.1.3-armeabi-v7a.apk
+    output: build/android/hexagon-shooter-0.1.5-armeabi-v7a.apk
     srclibs:
       - Godot@4.8-stable
     prebuild: sed -i 
       '/^\[preset\.2\.options\]/,/^\[preset\.3\]/{s/^package\/signed=true/package\/signed=false/;
-      s/^version\/name=.*/version\/name="0.1.3"/; s/^version\/code=.*/version\/code=1031/;
+      s/^version\/name=.*/version\/name="0.1.5"/; s/^version\/code=.*/version\/code=1051/;
       s|^custom_template/release=.*|custom_template/release="'"$$Godot$$"'/bin/android_release.apk"|}'
       export_presets.cfg
     build:
@@ -163,23 +163,23 @@ Builds:
         = "%s"\n' "$$SDK$$" > ~/.config/godot/editor_settings-4.8.tres
       - $$Godot$$/bin/godot.linuxbsd.editor.x86_64.llvm --headless --import
       - $$Godot$$/bin/godot.linuxbsd.editor.x86_64.llvm --headless --export-release
-        "Android Release armeabi-v7a" build/android/hexagon-shooter-0.1.3-armeabi-v7a.apk
+        "Android Release armeabi-v7a" build/android/hexagon-shooter-0.1.5-armeabi-v7a.apk
 
-  - versionName: 0.1.3
-    versionCode: 1032
-    commit: 70e9b58673c8bc61819c04b915951362d8dfc515
+  - versionName: 0.1.5
+    versionCode: 1052
+    commit: a181598a2fedb4b2ed641aa5bdf1a441e4e6ed88
     timeout: 14400
     sudo:
       - apt-get update
       - apt-get install -y pkg-config clang lld scons python3-zstandard
       - sdkmanager "platforms;android-36" "build-tools;36.1.0" "cmdline-tools;latest"
         "ndk;29.0.14206865"
-    output: build/android/hexagon-shooter-0.1.3-arm64-v8a.apk
+    output: build/android/hexagon-shooter-0.1.5-arm64-v8a.apk
     srclibs:
       - Godot@4.8-stable
     prebuild: sed -i 
       '/^\[preset\.1\.options\]/,/^\[preset\.2\]/{s/^package\/signed=true/package\/signed=false/;
-      s/^version\/name=.*/version\/name="0.1.3"/; s/^version\/code=.*/version\/code=1032/;
+      s/^version\/name=.*/version\/name="0.1.5"/; s/^version\/code=.*/version\/code=1052/;
       s|^custom_template/release=.*|custom_template/release="'"$$Godot$$"'/bin/android_release.apk"|}'
       export_presets.cfg
     build:
@@ -207,12 +207,12 @@ Builds:
         = "%s"\n' "$$SDK$$" > ~/.config/godot/editor_settings-4.8.tres
       - $$Godot$$/bin/godot.linuxbsd.editor.x86_64.llvm --headless --import
       - $$Godot$$/bin/godot.linuxbsd.editor.x86_64.llvm --headless --export-release
-        "Android Release arm64-v8a" build/android/hexagon-shooter-0.1.3-arm64-v8a.apk
+        "Android Release arm64-v8a" build/android/hexagon-shooter-0.1.5-arm64-v8a.apk
 
 AutoUpdateMode: None
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
-CurrentVersion: 0.1.3
-CurrentVersionCode: 1032
+CurrentVersion: 0.1.5
+CurrentVersionCode: 1052
 ```
 
 ### Local Build Verification (`registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie`)
