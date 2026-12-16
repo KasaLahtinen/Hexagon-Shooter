@@ -417,6 +417,11 @@ func _run_tests():
 	_assert(diag.contains("eu.nekrodomos.hexagonshooter") and diag.contains("viewport_size="), "About diagnostics snapshot includes package_id and viewport_size")
 	var bug_url: String = main.ui.build_bug_report_url()
 	_assert(bug_url.begins_with("https://github.com/KasaLahtinen/Hexagon-Shooter/issues/new?template=bug_report.yml&environment="), "Bug report URL pre-fills GitHub bug_report.yml template")
+	var face_script_text: String = FileAccess.get_file_as_string("res://scripts/face.gd")
+	_assert(face_script_text.contains("Image.create_empty(") and not face_script_text.contains("Image.create("), "face.gd uses non-deprecated Image.create_empty() for deprecated=no stripped Android builds")
+	var sample_uv_tex: Texture2D = hex.ring_nodes[2].get_child(0).get_node("Polygon2D").texture
+	_assert(sample_uv_tex != null and Vector2i(sample_uv_tex.get_size()) == Vector2i(1, 1), "Face Polygon2D UV carrier texture is 1x1 so local UV (0..1) maps 1:1")
+
 	var lic_text: String = main.ui.build_licenses_text()
 	_assert(lic_text.contains("Godot Engine") and lic_text.contains("MIT"), "About licenses text includes Godot Engine MIT attribution")
 	_assert(main.ui.support_button != null and main.ui.build_support_url() == "https://buymeacoffee.com/kasalahtinen", "About modal exposes Buy Me a Coffee support button and URL")

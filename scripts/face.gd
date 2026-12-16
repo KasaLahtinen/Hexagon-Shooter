@@ -37,7 +37,7 @@ func _ready():
 	crack_seed = float(layer_index * 6 + sector_index) * 1.37 + 0.42
 	impact_uv = _default_impact_uv()
 	if _white_uv_tex == null:
-		var img := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+		var img := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
 		img.fill(Color.WHITE)
 		_white_uv_tex = ImageTexture.create_from_image(img)
 	$Polygon2D.texture = _white_uv_tex

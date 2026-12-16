@@ -53,7 +53,7 @@ Hexagon-Shooter/
 │   ├── facet_3d_glass.gdshader # 3D Voronoi broken-glass damage shader for beveled hexagon facets
 │   └── projectile_shader.gdshader # White-hot core + HDR neon edge shader
 ├── tests/
-│   └── verify_game.gd         # Automated headless verification suite (154 assertions)
+│   └── verify_game.gd         # Automated headless verification suite (156 assertions)
 ├── fastlane/metadata/android/ # F-Droid store metadata & changelogs
 ├── scripts/dev/
 │   ├── benchmark_android.sh   # Staged Android APK benchmark & dumpsys gfxinfo runner

@@ -1,0 +1,2 @@
+- Hotfix: replaced deprecated Image.create() with Image.create_empty(1, 1) so the hexagon rings render cleanly in stripped minimal Android release builds (deprecated=no).
+- Fixed 2D facet local-UV scaling so all four neon borders and outer-rim damage notches align cleanly across every ring.
