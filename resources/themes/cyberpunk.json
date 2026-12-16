@@ -1,0 +1,40 @@
+{
+  "id": "cyberpunk",
+  "name": "Cyberpunk",
+  "visuals": {
+    "colors": ["#ff2a6d", "#05d9e8", "#00ff9f"],
+    "bg_inner": "#110d24",
+    "bg_outer": "#05040c",
+    "accent": "#05d9e8"
+  },
+  "music": {
+    "bar_bass_hz": [55.0, 43.65, 65.41, 49.0],
+    "bar_chords_hz": [
+      [220.0, 261.63, 329.63, 392.0],
+      [174.61, 220.0, 261.63, 329.63],
+      [261.63, 329.63, 392.0, 493.88],
+      [196.0, 246.94, 293.66, 392.0]
+    ],
+    "arp_pattern": [0, 1, 2, 3, 2, 1, 3, 0],
+    "lead_steps": [0, 3, 6, 10, 14],
+    "drum_steps": {
+      "kick": [0, 4, 8, 12],
+      "snare": [4, 12],
+      "hat_closed": [2, 6, 10, 14],
+      "hat_offbeat": [1, 3, 5, 7, 9, 11, 13, 15]
+    },
+    "timbres": {
+      "bass_wave": 3,
+      "bass_cutoff_bias": 0.0,
+      "arp_wave": 4,
+      "arp_cutoff": 0.42,
+      "lead_wave": 3,
+      "lead_cutoff": 0.38,
+      "stab_wave": 3,
+      "stab_cutoff": 0.55,
+      "menu_bass_wave": 4,
+      "menu_pad_wave": 2
+    },
+    "master_filter_bias": 0.0
+  }
+}
