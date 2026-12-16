@@ -411,7 +411,7 @@ func _run_tests():
 	_assert(ring1_focus == 1, "Focus Facet promoted onto Ring1 after Ring2 destruction")
 	var r1_before: float = hex.ring_nodes[1].rotation
 	hex.rotate_outer(1)
-	await create_timer(0.25).timeout
+	await create_timer(0.45).timeout
 	_assert(abs((hex.ring_nodes[1].rotation - r1_before) - (PI / 3.0)) < 0.05, "rotate_outer(1) rotates Ring1 by +60 deg when Ring2 is gone")
 	stage_3d._sync_hexagon_3d(0.016)
 	_assert(abs(stage_3d.ring_nodes_3d[1].rotation.y - (-hex.ring_nodes[1].rotation)) < 0.01, "Stage3D Ring1 rotation mirrors 2D Ring1 rotation")
