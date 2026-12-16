@@ -115,30 +115,28 @@ Requires Godot `4.8.stable` export templates (`web_nothreads_release.zip` in `~/
 
 The showcase site ([https://hexagon.nekrodomos.eu/](https://hexagon.nekrodomos.eu/), deployed by `.github/workflows/pages.yml`) builds `_site/play/` dynamically at deploy time and lazy-loads it inside the hero phone bezel when visitors click **Try Now!**.
 
-### Android Virtual Device (AVD) + Device Hub
+### Android Virtual Device (AVD)
 
 ```bash
-android --sdk=~/Android/Sdk emulator start medium_phone
-android --sdk=~/Android/Sdk install --device emulator-5554 --apks build/android/hexagon-shooter-debug.apk
+emulator -avd <AVD_NAME>
+adb -s emulator-5554 install -r build/android/hexagon-shooter-debug.apk
 adb -s emulator-5554 shell monkey -p eu.nekrodomos.hexagonshooter -c android.intent.category.LAUNCHER 1
 adb -s emulator-5554 logcat -s godot:* AndroidRuntime:E
 ```
-
-Open the **Android Device Hub** pane in Antigravity and click **Mirror** on `medium_phone` (`emulator-5554`) for live video & touch playtesting.
 
 ### Physical Android Device (USB & Wireless ADB)
 
 1. **USB:** Enable *Developer options → USB debugging* on your phone, plug in via USB, accept the RSA prompt, then run:
    ```bash
    adb devices
-   android --sdk=~/Android/Sdk install --device <SERIAL> --apks build/android/hexagon-shooter-debug.apk
+   adb -s <SERIAL> install -r build/android/hexagon-shooter-debug.apk
    adb -s <SERIAL> logcat -s godot:* AndroidRuntime:E
    ```
 2. **Wireless Debugging (Android 11+):** Enable *Wireless debugging*, pair once, then connect:
    ```bash
    adb pair <PHONE_IP>:<PAIR_PORT>
    adb connect <PHONE_IP>:<CONNECT_PORT>
-   android --sdk=~/Android/Sdk install --device <PHONE_IP>:<CONNECT_PORT> --apks build/android/hexagon-shooter-debug.apk
+   adb -s <PHONE_IP>:<CONNECT_PORT> install -r build/android/hexagon-shooter-debug.apk
    ```
 
 ## 7. CI/CD & Self-Hosted F-Droid Repository (`fdroid.nekrodomos.eu`)
