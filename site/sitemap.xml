@@ -1,9 +1,25 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
   <url>
     <loc>https://hexagon.nekrodomos.eu/</loc>
     <lastmod>2026-12-16</lastmod>
     <changefreq>monthly</changefreq>
     <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://hexagon.nekrodomos.eu/trailer/</loc>
+    <lastmod>2026-12-16</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <video:video>
+      <video:thumbnail_loc>https://hexagon.nekrodomos.eu/assets/poster.jpg</video:thumbnail_loc>
+      <video:title>Hexagon Shooter — Official 60 FPS Gameplay Trailer</video:title>
+      <video:description>60 FPS Android gameplay trailer for Hexagon Shooter showing beat-synced 3-ring neon defense, hybrid 2D/3D Overdrive transitions, procedural cracked-glass damage shaders, and 5-tier synth audio.</video:description>
+      <video:content_loc>https://hexagon.nekrodomos.eu/assets/trailer.webm</video:content_loc>
+      <video:duration>14</video:duration>
+      <video:publication_date>2026-12-16T08:00:00Z</video:publication_date>
+      <video:family_friendly>yes</video:family_friendly>
+    </video:video>
   </url>
 </urlset>
