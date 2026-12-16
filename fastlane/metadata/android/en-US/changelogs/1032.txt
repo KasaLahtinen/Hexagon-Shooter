@@ -1,0 +1,4 @@
+- Default Android renderer switched to OpenGL ES 3.0 (gl_compatibility) for locked 60 FPS across 2D and 3D Overdrive on mobile GPUs.
+- Rewrote SynthEngine DSP to 22.05 kHz chunked wavetable synthesis with push_buffer batching (13x-34x lower CPU usage, zero audio underruns).
+- Reduced per-frame rendering and allocation churn across ArenaBackground, Projectiles, Stage3D, and HUD.
+- Added stripped minimal Godot 4.8 Android template build profile for F-Droid.
