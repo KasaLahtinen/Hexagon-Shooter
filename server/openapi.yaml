@@ -1,0 +1,318 @@
+openapi: 3.1.0
+info:
+  title: Hexagon Shooter High Score & Identity API
+  version: "1.0.0"
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+  description: >
+    RFC 8628-style browser device authentication, single-use run sessions,
+    server-side anti-cheat telemetry verification, and global leaderboard API
+    exposed via shell.nekrodomos.eu to red.nekrodomos.eu (Node-RED).
+servers:
+  - url: https://scores.nekrodomos.eu
+    description: Production gatekeeper (shell.nekrodomos.eu -> red.nekrodomos.eu)
+paths:
+  /v1/health:
+    get:
+      summary: Service health check
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, service, version]
+                properties:
+                  ok: { type: boolean }
+                  service: { type: string }
+                  version: { type: string }
+  /v1/auth/device:
+    post:
+      summary: Start browser device-code sign-in flow
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                client_id: { type: string }
+                platform: { type: string }
+                app_version: { type: string }
+      responses:
+        "200":
+          description: Pairing code issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [device_code, user_code, verification_uri, verification_uri_complete, expires_in, interval]
+                properties:
+                  device_code: { type: string }
+                  user_code: { type: string }
+                  verification_uri: { type: string, format: uri }
+                  verification_uri_complete: { type: string, format: uri }
+                  expires_in: { type: integer }
+                  interval: { type: integer }
+  /auth/verify:
+    get:
+      summary: Browser verification page (?code=XXX-XXX)
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: HTML verification / IdP sign-in page
+          content:
+            text/html:
+              schema: { type: string }
+  /auth/login:
+    get:
+      summary: Redirect browser to configured OAuth2/OIDC IdP
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "302":
+          description: Redirect to IdP authorization endpoint
+  /auth/callback:
+    get:
+      summary: OAuth2/OIDC IdP callback
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema: { type: string }
+        - name: state
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: HTML handle selection & device approval form
+          content:
+            text/html:
+              schema: { type: string }
+  /auth/approve:
+    post:
+      summary: Confirm handle (^[A-Za-z0-9_-]{3,16}$) and approve/deny device code
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [user_code, handle]
+              properties:
+                user_code: { type: string }
+                handle: { type: string, pattern: "^[A-Za-z0-9_-]{3,16}$" }
+                decision: { type: string, enum: [approve, deny] }
+      responses:
+        "200":
+          description: Approval confirmation HTML
+          content:
+            text/html:
+              schema: { type: string }
+  /v1/auth/token:
+    post:
+      summary: Poll for device authorization completion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_code]
+              properties:
+                device_code: { type: string }
+      responses:
+        "200":
+          description: Approved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, access_token, expires_at, player]
+                properties:
+                  status: { type: string, enum: [approved] }
+                  access_token: { type: string }
+                  expires_at: { type: string, format: date-time }
+                  player:
+                    type: object
+                    required: [id, handle]
+                    properties:
+                      id: { type: string, format: uuid }
+                      handle: { type: string }
+        "202":
+          description: Pending user approval in browser
+        "403":
+          description: User denied authorization
+        "410":
+          description: Device code expired
+        "429":
+          description: Polling too fast (slow_down)
+  /v1/auth/me:
+    get:
+      summary: Get current authenticated player profile & rank
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Player summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [player]
+                properties:
+                  player:
+                    type: object
+                    required: [id, handle, best_score, rank]
+                    properties:
+                      id: { type: string, format: uuid }
+                      handle: { type: string }
+                      best_score: { type: integer }
+                      rank: { type: integer }
+        "401":
+          description: Unauthorized
+  /v1/auth/logout:
+    post:
+      summary: Revoke current bearer session token
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revoked]
+                properties:
+                  revoked: { type: boolean }
+  /v1/runs/start:
+    post:
+      summary: Issue a single-use run session (run_id + nonce)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                app_version: { type: string }
+                platform: { type: string }
+                arch: { type: string }
+      responses:
+        "200":
+          description: Run session started
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [run_id, nonce, started_at, expires_in]
+                properties:
+                  run_id: { type: string, format: uuid }
+                  nonce: { type: string }
+                  started_at: { type: string, format: date-time }
+                  expires_in: { type: integer }
+        "401":
+          description: Unauthorized
+  /v1/runs/submit:
+    post:
+      summary: Submit finished arcade run telemetry for anti-cheat verification
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                [run_id, nonce, score, max_combo, bars_survived, matches, focus_matches, mismatches, powerups_collected, duration_sec, app_version, platform, digest]
+              properties:
+                run_id: { type: string, format: uuid }
+                nonce: { type: string }
+                score: { type: integer }
+                max_combo: { type: integer }
+                bars_survived: { type: integer }
+                matches: { type: integer }
+                focus_matches: { type: integer }
+                mismatches: { type: integer }
+                powerups_collected: { type: integer }
+                duration_sec: { type: number }
+                app_version: { type: string }
+                platform: { type: string }
+                digest: { type: string }
+      responses:
+        "200":
+          description: Verified and recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted, is_new_best, global_best, rank, total_players]
+                properties:
+                  accepted: { type: boolean }
+                  is_new_best: { type: boolean }
+                  global_best: { type: integer }
+                  rank: { type: integer }
+                  total_players: { type: integer }
+        "401":
+          description: Unauthorized or invalid/banned session
+        "409":
+          description: Run session already consumed
+        "422":
+          description: Telemetry rejected by anti-cheat checks
+  /v1/leaderboard:
+    get:
+      summary: Fetch all-time global top scores (and caller rank if authenticated)
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        "200":
+          description: Leaderboard snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries, total_players, me]
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      type: object
+                      required: [rank, handle, score, max_combo, app_version, achieved_at]
+                      properties:
+                        rank: { type: integer }
+                        handle: { type: string }
+                        score: { type: integer }
+                        max_combo: { type: integer }
+                        app_version: { type: string }
+                        achieved_at: { type: string, format: date-time }
+                  total_players: { type: integer }
+                  me:
+                    nullable: true
+                    type: object
+                    properties:
+                      rank: { type: integer }
+                      handle: { type: string }
+                      score: { type: integer }
+                      max_combo: { type: integer }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer

@@ -21,6 +21,7 @@
 * **Multiplier-Driven Color & Pattern Progression:** Combo multipliers (`x1..x5`, aligned with `SynthEngine`'s 5 intensity tiers at combos `0, 3, 7, 13, 21`) progressively unlock enemy variety: `x1` spawns 1 color, `x2` introduces the 2nd color, `x3` unlocks all 3 colors, `x4` unlocks `curve` shots, and `x5` unlocks `homing` seekers. A mismatch steps down **one multiplier/tempo tier** (`x5 → x4 → x3 → x2 → x1`) with smooth downward BPM easing instead of resetting straight to `x1`.
 * **Beat-Locked Spawns & Patterns:** Projectiles spawn on 16th/quarter subdivisions from `SynthEngine.step_triggered` along 6 canonical sector lanes (`30° + sector * 60°`), with speeds calculated so straight shots reach `Ring2` on-beat. Higher scores introduce curved arcs, homing seekers, and golden power-up stars (`Shield`, `Slow-Mo`, `Color Sync`).
 * **Core Breach:** Destroying faces opens physical gaps into inner rings; a projectile hitting the central `Core` triggers Game Over.
+* **Opt-In Verified Global High Scores (`scripts/global/score_client.gd`, `server/`):** 100% offline-by-default with zero background network calls. Players can optionally tap **Sign In** on the Main Menu to link an account via RFC 8628 browser device-code flow (`https://scores.nekrodomos.eu`, proxied by `shell.nekrodomos.eu` to Node-RED on `red.nekrodomos.eu`). Signed-in arcade runs receive a single-use server `run_id` + `nonce` at start and auto-submit telemetry + SHA-256 digest on Game Over for server-side multiplier/physics anti-cheat verification. Anyone can inspect the **Global Leaderboard** (Top 20 all-time) from the Main Menu.
 
 ## 3. Visuals & Audio Architecture
 
@@ -48,7 +49,8 @@ Hexagon-Shooter/
 │   ├── ui.gd                  # Neon glass styling, score pop, music pill, Slow-Mo bar, touch hints
 │   ├── palette.gd             # Theme palettes (Cyberpunk, Synthwave, Pastel) with bg/accent tints
 │   └── global/
-│       └── synth_engine.gd    # 24-voice 22.05 kHz DSP synth, 4-bar 5-tier sequencer, beat/step/tier signals
+│       ├── synth_engine.gd    # 24-voice 22.05 kHz DSP synth, 4-bar 5-tier sequencer, beat/step/tier signals
+│       └── score_client.gd    # Opt-in RFC 8628 browser sign-in, run-session nonce, anti-cheat digest & leaderboard
 ├── assets/
 │   ├── face_shader.gdshader   # Local-UV neon glass, subtle 2D damage cues & Focus rim shader
 │   ├── facet_3d_glass.gdshader # 3D Voronoi broken-glass damage shader for beveled hexagon facets
@@ -66,6 +68,7 @@ Hexagon-Shooter/
 │   ├── generate_keystores.sh  # Offline release/repo keystore generator
 │   ├── godot_android_minimal.scons # Minimal GLES3-only SCons flags (~13-14 MiB APK/ABI)
 │   └── toggle_mcp.py          # Enable/disable local godot_ai MCP in project.godot
+├── server/                    # MIT-licensed Node-RED flows, PostgreSQL schema, OpenAPI 3.1, Nginx gatekeeper & mock server
 ├── site/                      # GitHub Pages showcase + lazy-loaded WebAssembly preview (`hexagon.nekrodomos.eu`)
 ├── docs/
 │   └── FDROID_SUBMISSION.md   # IzzyOnDroid & Official F-Droid (fdroiddata) submission guide
@@ -81,13 +84,14 @@ Hexagon-Shooter/
 Run the automated headless verification suite and boot check:
 
 ```bash
+python3 server/test_anticheat.py
 godot --headless --path . --script res://tests/verify_game.gd
 godot --headless --path . --quit-after 60
 ```
 
 ## 6. Android Build, AVD & Live Device Debugging
 
-* **Package ID:** `eu.nekrodomos.hexagonshooter` · **License:** MIT · **Permissions:** None
+* **Package ID:** `eu.nekrodomos.hexagonshooter` · **License:** MIT · **Permissions:** `android.permission.INTERNET` only (zero network calls unless you tap Sign In or Leaderboard)
 * **Rendering:** Android mobile defaults to `gl_compatibility` (OpenGL ES 3.0) for locked 60 FPS on mobile GPUs; desktop uses `mobile` (Vulkan, `hdr_2d=true`) with automatic OpenGL ES 3.0 fallback (`fallback_to_opengl3=true`).
 * **Mobile Lifecycle:** Portrait orientation lock, display cutout / gesture-bar safe-area HUD padding, automatic pause + `SynthEngine` suspension when backgrounded, Android Back (`KEY_BACK` / `ui_cancel` / `NOTIFICATION_WM_GO_BACK_REQUEST`) navigation, and a zero-permission **Main Menu → About** modal with **Report Bug** (pre-filled GitHub Issue), **Copy Diagnostics**, **Buy Me a Coffee** support link, and runtime **Open-Source Licenses** (`Engine.get_license_text()`).
 
@@ -139,7 +143,7 @@ Open the **Android Device Hub** pane in Antigravity and click **Mirror** on `med
 
 ## 7. CI/CD & Self-Hosted F-Droid Repository (`fdroid.nekrodomos.eu`)
 
-* **CI (`.github/workflows/ci.yml`):** Runs on every push to `main` and pull request (skipping docs/metadata-only changes via `paths-ignore`, with `concurrency` cancellation) in a single consolidated Node 24 job: strips editor-only `addons/godot_ai`, runs `verify_game.gd` + `--quit-after 60`, exports `Android Debug` using a slim Godot template cache, verifies zero Android permissions, and uploads the APK artifact.
+* **CI (`.github/workflows/ci.yml`):** Runs on every push to `main` and pull request (skipping docs/metadata-only changes via `paths-ignore`, with `concurrency` cancellation) in a single consolidated Node 24 job: strips editor-only `addons/godot_ai`, runs `server/test_anticheat.py`, `verify_game.gd` + `--quit-after 60`, exports `Android Debug` using a slim Godot template cache, verifies only `android.permission.INTERNET` is declared, and uploads the APK artifact.
 * **Release (`.github/workflows/release.yml`):** Runs on SemVer tags (`v*.*.*`) using Node 24 actions (`checkout@v7`, `cache@v6`, `setup-java@v6`, `upload-artifact@v7`, `download-artifact@v8`, `action-gh-release@v3`):
   * Computes `versionName` (`M.m.p`) and ABI-offset `versionCode` (`M*100000 + m*1000 + p*10 + abi`, where `armeabi-v7a = 1`, `arm64-v8a = 2`) via `scripts/dev/semver_version.py`.
   * Reuses pre-compiled stripped minimal Godot `4.8-stable` Android templates (`arm64`, `arm32`) from a permanent prerelease (`templates-godot-<ver>-<scons_hash>`, skipping the ~18 min C++ SCons rebuild unless `scripts/dev/godot_android_minimal.scons` changes), exports ~13.6 MiB / ~14.6 MiB APKs (asserted `< 20 MiB`), signs split APKs with the production RSA-4096 release keystore (`ANDROID_RELEASE_KEYSTORE_B64`), exports `hexagon-shooter-<ver>-linux-x86_64.tar.gz` via `scripts/dev/export_linux.sh`, verifies signatures (`apksigner verify`) and zero permissions, generates `SHA256SUMS.txt`, and publishes a GitHub Release.

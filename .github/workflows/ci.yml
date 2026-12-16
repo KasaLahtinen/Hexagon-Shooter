@@ -88,6 +88,9 @@ jobs:
           chmod +x ~/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR}/linux_*
           rm -rf /tmp/godot-tpl
 
+      - name: Run server anti-cheat & flow validation
+        run: python3 server/test_anticheat.py
+
       - name: Run verify_game.gd & boot smoke check
         run: |
           python3 scripts/dev/strip_dev_plugins.py project.godot
@@ -125,11 +128,12 @@ jobs:
       - name: Export Android Debug APK
         run: GODOT_BIN=~/.local/bin/godot ./scripts/dev/export_android.sh debug
 
-      - name: Verify APK permissions (expect none)
+      - name: Verify APK permissions (expect only INTERNET)
         run: |
           PERMS=$("$ANDROID_HOME/build-tools/36.1.0/aapt2" dump permissions build/android/hexagon-shooter-debug.apk | grep "uses-permission" || true)
-          if [[ -n "$PERMS" ]]; then
-            echo "ERROR: Unexpected Android permissions found:" >&2
+          EXPECTED="uses-permission: name='android.permission.INTERNET'"
+          if [[ "$PERMS" != "$EXPECTED" ]]; then
+            echo "ERROR: Unexpected Android permissions found (expected only INTERNET):" >&2
             echo "$PERMS" >&2
             exit 1
           fi

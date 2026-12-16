@@ -499,6 +499,92 @@ func _run_tests():
 	_assert(synth.player.playback_type == AudioServer.PLAYBACK_TYPE_STREAM, "SynthEngine player enforces PLAYBACK_TYPE_STREAM")
 	_assert(synth.has_method("ensure_audio_started"), "SynthEngine exposes ensure_audio_started() for Web autoplay unlock")
 
+	# Milestone 6: ScoreClient, anti-cheat math, run telemetry, modals, and TLS/INTERNET config
+	var sc = root.get_node_or_null("ScoreClient")
+	_assert(sc != null, "ScoreClient autoload is active")
+	if sc != null:
+		_assert(sc.process_mode == Node.PROCESS_MODE_ALWAYS, "ScoreClient uses PROCESS_MODE_ALWAYS for Game Over HTTP requests")
+		_assert(sc.get_api_base_url() == "https://scores.nekrodomos.eu", "ScoreClient defaults to https://scores.nekrodomos.eu")
+		_assert(not sc.is_signed_in(), "ScoreClient starts signed out with zero startup network calls")
+
+		var d1: String = sc.compute_run_digest("run-1", "nonce-1", 100, 5, 4, 5, 1, 1, 12.5)
+		var d2: String = sc.compute_run_digest("run-1", "nonce-1", 100, 5, 4, 5, 1, 1, 12.5)
+		var d3: String = sc.compute_run_digest("run-1", "nonce-1", 101, 5, 4, 5, 1, 1, 12.5)
+		_assert(d1.length() == 64 and d1 == d2 and d1 != d3, "ScoreClient.compute_run_digest() produces deterministic 64-char SHA-256")
+
+		_assert(sc.compute_score_upper_bound(1, 0) == 10, "Upper bound (1 match, 0 focus) == 10")
+		_assert(sc.compute_score_upper_bound(1, 1) == 20, "Upper bound (1 match, 1 focus) == 20")
+		_assert(sc.compute_score_upper_bound(5, 1) == 100, "Upper bound (5 matches, 1 focus) == 100")
+
+		var valid_tel := {
+			"score": 100, "max_combo": 5, "bars_survived": 4,
+			"matches": 5, "focus_matches": 1, "mismatches": 1,
+			"powerups_collected": 0, "duration_sec": 12.5,
+		}
+		_assert(sc.validate_telemetry_locally(valid_tel) == "", "Local anti-cheat accepts valid telemetry")
+		var bad_score := valid_tel.duplicate()
+		bad_score["score"] = 9999
+		_assert(sc.validate_telemetry_locally(bad_score) == "score_outside_multiplier_bounds", "Local anti-cheat rejects impossible score")
+		var bad_focus := valid_tel.duplicate()
+		bad_focus["focus_matches"] = 6
+		_assert(sc.validate_telemetry_locally(bad_focus) == "focus_exceeds_matches", "Local anti-cheat rejects focus_matches > matches")
+		var bad_combo := valid_tel.duplicate()
+		bad_combo["max_combo"] = 6
+		_assert(sc.validate_telemetry_locally(bad_combo) == "max_combo_exceeds_matches", "Local anti-cheat rejects max_combo > matches")
+		var bad_dur := valid_tel.duplicate()
+		bad_dur["duration_sec"] = 0.0
+		_assert(sc.validate_telemetry_locally(bad_dur) == "positive_score_requires_matches_and_duration", "Local anti-cheat rejects zero duration with positive score")
+		var bad_rate := valid_tel.duplicate()
+		bad_rate["matches"] = 500
+		bad_rate["focus_matches"] = 0
+		bad_rate["max_combo"] = 500
+		bad_rate["score"] = 5000
+		_assert(sc.validate_telemetry_locally(bad_rate) == "hits_exceed_bars_ceiling", "Local anti-cheat rejects excessive spawn rate")
+
+	# Telemetry tracking & reset in main_scene.gd
+	main._begin_run(false)
+	var live_face = hex.ring_nodes[0].get_child(0)
+	main._on_projectile_matched(live_face, true)
+	main._on_projectile_mismatched(live_face, 1)
+	var tel: Dictionary = main.build_run_telemetry()
+	_assert(tel["matches"] == 1 and tel["focus_matches"] == 1 and tel["mismatches"] == 1, "build_run_telemetry() tracks matches, focus_matches, and mismatches")
+	main._begin_run(false)
+	var tel_reset: Dictionary = main.build_run_telemetry()
+	_assert(tel_reset["matches"] == 0 and tel_reset["focus_matches"] == 0 and tel_reset["mismatches"] == 0, "_begin_run() resets run telemetry counters")
+
+	# Account & Leaderboard UI modals, safe-area inset on account_button, and Back handling
+	var base_acct_top: float = main.ui.account_button.offset_top
+	main.ui.apply_safe_area_insets(32.0, 0.0)
+	_assert(is_equal_approx(main.ui.account_button.offset_top, base_acct_top + 32.0), "Safe-area shifts AccountButton down by +32px")
+	main.ui.apply_safe_area_insets(0.0, 0.0)
+
+	main.game_active = false
+	main.ui.set_account_visible(true)
+	_assert(main.ui.is_account_visible(), "AccountModal opens cleanly")
+	main._last_back_msec = -1000
+	main.handle_back_request()
+	_assert(not main.ui.is_account_visible(), "Android Back closes AccountModal instead of quitting")
+
+	main.ui.set_leaderboard_visible(true)
+	_assert(main.ui.is_leaderboard_visible(), "LeaderboardModal opens cleanly")
+	main._last_back_msec = -1000
+	main.handle_back_request()
+	_assert(not main.ui.is_leaderboard_visible(), "Android Back closes LeaderboardModal instead of quitting")
+
+	# Config & MIT server/ packaging checks
+	var scons_text: String = FileAccess.get_file_as_string("res://scripts/dev/godot_android_minimal.scons")
+	_assert(scons_text.contains("module_mbedtls_enabled=yes"), "godot_android_minimal.scons enables module_mbedtls_enabled=yes for HTTPS")
+	var presets_text: String = FileAccess.get_file_as_string("res://export_presets.cfg")
+	_assert(presets_text.contains("permissions/internet=true") and presets_text.contains("server/*"), "export_presets.cfg enables permissions/internet=true and excludes server/*")
+	for srv_path in [
+		"res://server/schema.sql",
+		"res://server/openapi.yaml",
+		"res://server/nodered_flows.json",
+		"res://server/nginx_scores.nekrodomos.eu.conf",
+		"res://server/mock_server.py"
+	]:
+		_assert(FileAccess.file_exists(srv_path), "MIT backend file exists: %s" % srv_path)
+
 	main.queue_free()
 	await process_frame
 	_finish()

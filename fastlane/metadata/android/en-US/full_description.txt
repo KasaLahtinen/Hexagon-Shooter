@@ -5,4 +5,4 @@ Features:
 - Outer-Ring Spring Rotation: Tap Left or Right to snap-rotate the outermost ring by 60 degrees and line up the glowing Focus Facet for 2x score and overflow healing.
 - Evolving 5-Tier Procedural Synth: A sample-accurate 64-step sequencer (Am -> F -> C -> G) evolves across 5 intensity tiers (PULSE to OVERDRIVE) as your combo climbs, locking enemy spawns to the beat.
 - Hybrid 2D/3D Overdrive Stage: At x3-x5 multipliers, the arena smoothly shifts into a tilted 3D neon stage while keeping all hitboxes crisp in 2D.
-- Privacy-First: Zero ads, zero trackers, and zero Android permissions required.
+- Privacy-First: Zero ads, zero trackers, offline-first by default; optional browser sign-in & verified global high scores use INTERNET permission only when you opt in.

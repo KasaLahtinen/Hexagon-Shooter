@@ -228,7 +228,7 @@ grow_vertical = 0
 theme_override_font_sizes/font_size = 26
 text = "THEME: CYBERPUNK"
 
-[node name="ReplayTutorialButton" type="Button" parent="MainMenu"]
+[node name="LeaderboardButton" type="Button" parent="MainMenu"]
 layout_mode = 1
 anchors_preset = 7
 anchor_left = 0.5
@@ -237,12 +237,28 @@ anchor_right = 0.5
 anchor_bottom = 1.0
 offset_left = -170.0
 offset_top = -196.0
+offset_right = -6.0
+offset_bottom = -142.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_font_sizes/font_size = 19
+text = "LEADERBOARD"
+
+[node name="ReplayTutorialButton" type="Button" parent="MainMenu"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = 6.0
+offset_top = -196.0
 offset_right = 170.0
 offset_bottom = -142.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_font_sizes/font_size = 20
-text = "REPLAY TUTORIAL"
+theme_override_font_sizes/font_size = 19
+text = "TUTORIAL"
 
 [node name="LegendLabel" type="Label" parent="MainMenu"]
 layout_mode = 1
@@ -261,6 +277,15 @@ text = "✦ FOCUS FACET: 2X SCORE & OVERFLOW HEAL
 ✦ GOLDEN STARS: SHIELD • SLOW-MO • COLOR SYNC"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="AccountButton" type="Button" parent="MainMenu"]
+layout_mode = 1
+offset_left = 24.0
+offset_top = 28.0
+offset_right = 224.0
+offset_bottom = 82.0
+theme_override_font_sizes/font_size = 18
+text = "SIGN IN"
 
 [node name="AboutButton" type="Button" parent="MainMenu"]
 layout_mode = 1
@@ -386,9 +411,9 @@ anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
 offset_left = -230.0
-offset_top = -240.0
+offset_top = -260.0
 offset_right = 230.0
-offset_bottom = 240.0
+offset_bottom = 260.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -449,15 +474,31 @@ theme_override_font_sizes/font_size = 24
 text = "BEST: 0   •   MAX COMBO: 0"
 horizontal_alignment = 1
 
+[node name="OnlineStatusLabel" type="Label" parent="GameOverMenu/Card"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -210.0
+offset_top = 232.0
+offset_right = 210.0
+offset_bottom = 268.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 15
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+
 [node name="RetryButton" type="Button" parent="GameOverMenu/Card"]
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -160.0
-offset_top = 266.0
+offset_top = 282.0
 offset_right = 160.0
-offset_bottom = 342.0
+offset_bottom = 358.0
 grow_horizontal = 2
 theme_override_font_sizes/font_size = 36
 text = "RETRY"
@@ -468,9 +509,9 @@ anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -160.0
-offset_top = 364.0
+offset_top = 376.0
 offset_right = 160.0
-offset_bottom = 428.0
+offset_bottom = 440.0
 grow_horizontal = 2
 theme_override_font_sizes/font_size = 24
 text = "MAIN MENU"
@@ -608,6 +649,305 @@ offset_left = -140.0
 offset_top = 784.0
 offset_right = 140.0
 offset_bottom = 840.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 24
+text = "CLOSE"
+
+[node name="LeaderboardModal" type="Control" parent="."]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="LeaderboardModal"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.02, 0.05, 0.86)
+
+[node name="Card" type="Panel" parent="LeaderboardModal"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -310.0
+offset_top = -430.0
+offset_right = 310.0
+offset_bottom = 430.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Title" type="Label" parent="LeaderboardModal/Card"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -280.0
+offset_top = 24.0
+offset_right = 280.0
+offset_bottom = 68.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 32
+text = "GLOBAL LEADERBOARD"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="LeaderboardModal/Card"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -280.0
+offset_top = 70.0
+offset_right = 280.0
+offset_bottom = 98.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 16
+text = "TOP 20 ALL-TIME · scores.nekrodomos.eu"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="StatusLabel" type="Label" parent="LeaderboardModal/Card"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -280.0
+offset_top = 104.0
+offset_right = 280.0
+offset_bottom = 132.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 16
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="EntriesText" type="RichTextLabel" parent="LeaderboardModal/Card"]
+layout_mode = 0
+offset_left = 28.0
+offset_top = 140.0
+offset_right = 592.0
+offset_bottom = 678.0
+theme_override_font_sizes/normal_font_size = 19
+bbcode_enabled = false
+scroll_active = true
+
+[node name="MyRankLabel" type="Label" parent="LeaderboardModal/Card"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -280.0
+offset_top = 690.0
+offset_right = 280.0
+offset_bottom = 724.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 18
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RefreshButton" type="Button" parent="LeaderboardModal/Card"]
+layout_mode = 0
+offset_left = 28.0
+offset_top = 736.0
+offset_right = 210.0
+offset_bottom = 790.0
+theme_override_font_sizes/font_size = 18
+text = "REFRESH"
+
+[node name="BoardSignInButton" type="Button" parent="LeaderboardModal/Card"]
+layout_mode = 0
+offset_left = 226.0
+offset_top = 736.0
+offset_right = 408.0
+offset_bottom = 790.0
+theme_override_font_sizes/font_size = 18
+text = "SIGN IN"
+
+[node name="CloseLeaderboardButton" type="Button" parent="LeaderboardModal/Card"]
+layout_mode = 0
+offset_left = 424.0
+offset_top = 736.0
+offset_right = 592.0
+offset_bottom = 790.0
+theme_override_font_sizes/font_size = 18
+text = "CLOSE"
+
+[node name="AccountModal" type="Control" parent="."]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="AccountModal"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.02, 0.05, 0.86)
+
+[node name="Card" type="Panel" parent="AccountModal"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -300.0
+offset_top = -350.0
+offset_right = 300.0
+offset_bottom = 350.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="AccountTitle" type="Label" parent="AccountModal/Card"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -270.0
+offset_top = 28.0
+offset_right = 270.0
+offset_bottom = 72.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 30
+text = "NEKRODOMOS.EU ACCOUNT"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="AccountInfoLabel" type="Label" parent="AccountModal/Card"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -260.0
+offset_top = 84.0
+offset_right = 260.0
+offset_bottom = 176.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 18
+text = "OPTIONAL: SIGN IN VIA BROWSER TO VERIFY & SUBMIT HIGH SCORES."
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="PairingCodeLabel" type="Label" parent="AccountModal/Card"]
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -240.0
+offset_top = 184.0
+offset_right = 240.0
+offset_bottom = 256.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 44
+text = "ABC-123"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="AuthStatusLabel" type="Label" parent="AccountModal/Card"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -260.0
+offset_top = 268.0
+offset_right = 260.0
+offset_bottom = 324.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 17
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="SignInActionButton" type="Button" parent="AccountModal/Card"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -200.0
+offset_top = 340.0
+offset_right = 200.0
+offset_bottom = 404.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 22
+text = "SIGN IN IN BROWSER"
+
+[node name="OpenBrowserButton" type="Button" parent="AccountModal/Card"]
+visible = false
+layout_mode = 0
+offset_left = 40.0
+offset_top = 420.0
+offset_right = 290.0
+offset_bottom = 478.0
+theme_override_font_sizes/font_size = 18
+text = "OPEN BROWSER"
+
+[node name="CopyCodeButton" type="Button" parent="AccountModal/Card"]
+visible = false
+layout_mode = 0
+offset_left = 310.0
+offset_top = 420.0
+offset_right = 560.0
+offset_bottom = 478.0
+theme_override_font_sizes/font_size = 18
+text = "COPY CODE"
+
+[node name="SignOutButton" type="Button" parent="AccountModal/Card"]
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -160.0
+offset_top = 420.0
+offset_right = 160.0
+offset_bottom = 478.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 20
+text = "SIGN OUT"
+
+[node name="ServerLabel" type="Label" parent="AccountModal/Card"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -260.0
+offset_top = 532.0
+offset_right = 260.0
+offset_bottom = 564.0
+grow_horizontal = 2
+theme_override_font_sizes/font_size = 15
+text = "SERVER: https://scores.nekrodomos.eu"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CloseAccountButton" type="Button" parent="AccountModal/Card"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -140.0
+offset_top = 592.0
+offset_right = 140.0
+offset_bottom = 652.0
 grow_horizontal = 2
 theme_override_font_sizes/font_size = 24
 text = "CLOSE"
