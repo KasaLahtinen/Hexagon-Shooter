@@ -1,0 +1,2 @@
+- Improved GitHub OAuth sign-in with cross-device pairing (scores.nekrodomos.eu/pair), live countdown, and explicit Open on This Device / Copy Code / New Code actions.
+- Added unified in-app Bug Report & Feedback modal under Main Menu -> About (authenticated direct submission to GitHub Issues with optional non-PII diagnostics, plus Open on GitHub fallback).
