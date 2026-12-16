@@ -1,0 +1,4 @@
+- Boot-time 3D pipeline pre-warming eliminates first-transition stutter on Android.
+- Added procedural 3D cracked-glass facet damage shader and subtle 2D neon damage cues.
+- Mismatches now step down one multiplier/tempo tier (x5 -> x4 -> x3 -> x2 -> x1) with smooth BPM easing instead of resetting to x1.
+- Added Buy Me a Coffee support button in Main Menu -> About and native F-Droid Donate metadata.
