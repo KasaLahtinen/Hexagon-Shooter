@@ -11,6 +11,8 @@ signal main_menu_requested
 signal skip_tutorial
 signal replay_tutorial
 
+const SUPPORT_URL: String = "https://buymeacoffee.com/kasalahtinen"
+
 @onready var hud: Control = $HUD
 @onready var score_label: Label = $HUD/ScoreLabel
 @onready var combo_label: Label = $HUD/ComboLabel
@@ -36,6 +38,7 @@ signal replay_tutorial
 @onready var about_version_label: Label = $AboutModal/Card/VersionLabel
 @onready var report_bug_button: Button = $AboutModal/Card/ReportBugButton
 @onready var copy_diag_button: Button = $AboutModal/Card/CopyDiagButton
+@onready var support_button: Button = $AboutModal/Card/SupportButton
 @onready var copy_status_label: Label = $AboutModal/Card/CopyStatusLabel
 @onready var licenses_text: RichTextLabel = $AboutModal/Card/LicensesText
 @onready var close_about_button: Button = $AboutModal/Card/CloseAboutButton
@@ -72,6 +75,7 @@ func _ready():
 	about_button.pressed.connect(_on_about_pressed)
 	report_bug_button.pressed.connect(_on_report_bug_pressed)
 	copy_diag_button.pressed.connect(_on_copy_diag_pressed)
+	support_button.pressed.connect(_on_support_pressed)
 	close_about_button.pressed.connect(_on_close_about_pressed)
 	pause_button.pressed.connect(_on_pause_pressed)
 	skip_tutorial_button.pressed.connect(_on_skip_tutorial_pressed)
@@ -102,6 +106,8 @@ func apply_theme_colors():
 	_style_button(about_button, Color(0.65, 0.72, 0.88))
 	_style_button(report_bug_button, Color(1.0, 0.85, 0.35))
 	_style_button(copy_diag_button, secondary)
+	_style_button(support_button, Color(1.0, 0.87, 0.0))
+	support_button.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45))
 	_style_button(close_about_button, accent)
 	_style_button(pause_button, accent)
 	_style_button(skip_tutorial_button, Color(1.0, 0.88, 0.45))
@@ -382,6 +388,10 @@ func build_bug_report_url() -> String:
 	var diag: String = build_diagnostics_text()
 	return "https://github.com/KasaLahtinen/Hexagon-Shooter/issues/new?template=bug_report.yml&environment=" + diag.uri_encode()
 
+## Returns the Buy Me a Coffee support URL opened by the About modal's support button.
+func build_support_url() -> String:
+	return SUPPORT_URL
+
 ## Builds combined Hexagon Shooter, asset, and Godot Engine third-party license text.
 func build_licenses_text() -> String:
 	var parts: PackedStringArray = [
@@ -418,6 +428,11 @@ func _on_report_bug_pressed() -> void:
 	copy_status_label.modulate = Color(1.0, 0.88, 0.4)
 	copy_status_label.text = "OPENING GITHUB ISSUE IN BROWSER..."
 	OS.shell_open(build_bug_report_url())
+
+func _on_support_pressed() -> void:
+	copy_status_label.modulate = Color(1.0, 0.87, 0.0)
+	copy_status_label.text = "OPENING BUY ME A COFFEE IN BROWSER..."
+	OS.shell_open(build_support_url())
 
 func _unhandled_input(event: InputEvent) -> void:
 	var is_back_key: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_BACK

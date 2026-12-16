@@ -11,6 +11,9 @@ shader_parameter/is_focus = 0.0
 shader_parameter/flash_amount = 0.0
 shader_parameter/ring_emphasis = 1.0
 shader_parameter/flash_color = Color(1, 1, 1, 1)
+shader_parameter/crack_seed = 0.0
+shader_parameter/impact_uv = Vector2(0.5, 0.72)
+shader_parameter/facet_aspect = 3.2
 
 [node name="Face" type="Area2D"]
 script = ExtResource("1_7jvf5")

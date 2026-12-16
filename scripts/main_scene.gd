@@ -5,6 +5,7 @@ extends Node2D
 
 const PARTICLE_POOL_SIZE: int = 10
 const HIGHSCORE_PATH: String = "user://highscore.cfg"
+const MULTIPLIER_THRESHOLDS: Array[int] = [0, 3, 7, 13, 21]
 
 @onready var camera: Camera2D = $Camera2D
 @onready var arena_bg: Node2D = $ArenaBackground
@@ -49,6 +50,7 @@ var _particle_pool: Array[CPUParticles2D] = []
 var _particle_cursor: int = 0
 var _last_pill_tier: String = ""
 var _last_pill_bpm: int = -1
+var _last_rhythm_tier: int = 0
 
 func _ready():
 	_load_highscore()
@@ -182,6 +184,7 @@ func _begin_run(start_with_tutorial: bool):
 	_steps_since_last_spawn = 99
 	_last_pill_tier = ""
 	_last_pill_bpm = -1
+	_last_rhythm_tier = 0
 	activate_slow_motion(false)
 	get_tree().paused = false
 	Engine.time_scale = 1.0
@@ -269,10 +272,11 @@ func _on_synth_beat(beat_in_bar: int, _bar_index: int):
 			bars_survived += 1
 		arena_bg.trigger_shockwave(Palette.get_accent() * 0.7, 520.0)
 
-func _on_synth_tier_changed(_new_tier: int, tier_name: String):
-	if game_active:
+func _on_synth_tier_changed(new_tier: int, tier_name: String):
+	if game_active and new_tier > _last_rhythm_tier:
 		ui.show_popup_message("RHYTHM: " + tier_name, Palette.get_accent())
 		arena_bg.trigger_shockwave(Palette.get_accent(), 600.0)
+	_last_rhythm_tier = new_tier
 
 func _on_synth_step(_step_in_phrase: int, step_in_bar: int, _bar_index: int):
 	if not game_active or get_tree().paused:
@@ -378,15 +382,19 @@ func _get_focus_world_sector() -> int:
 	return 0
 
 func compute_multiplier(c: int) -> int:
-	if c >= 21:
-		return 5
-	elif c >= 13:
-		return 4
-	elif c >= 7:
-		return 3
-	elif c >= 3:
-		return 2
+	for idx in range(MULTIPLIER_THRESHOLDS.size() - 1, -1, -1):
+		if c >= MULTIPLIER_THRESHOLDS[idx]:
+			return idx + 1
 	return 1
+
+## Steps combo down by one multiplier tier on mismatch (x5->x4->x3->x2->x1) instead of resetting to minimum.
+func demote_combo_on_mismatch() -> void:
+	if combo_multiplier <= 1:
+		combo = 0
+		combo_multiplier = 1
+		return
+	combo_multiplier -= 1
+	combo = MULTIPLIER_THRESHOLDS[combo_multiplier - 1]
 
 func get_active_enemy_colors() -> Array:
 	var all_c: Array = Palette.get_colors()
@@ -576,13 +584,15 @@ func _on_projectile_matched(face, is_focus: bool):
 
 func _on_projectile_mismatched(face, _damage: int):
 	spawn_particles(face.global_position, Color(1.0, 0.15, 0.25), 26)
-	combo = 0
-	combo_multiplier = 1
+	var old_mult: int = combo_multiplier
+	demote_combo_on_mismatch()
 	_camera_trauma = min(1.0, _camera_trauma + 0.55)
-	_spawn_floating_text(face.global_position, "BREACH!", Color(1.0, 0.25, 0.3))
+	var breach_label: String = ("BREACH! x%d" % combo_multiplier) if old_mult > 1 else "BREACH!"
+	_spawn_floating_text(face.global_position, breach_label, Color(1.0, 0.25, 0.3))
 	ui.update_hud(score, combo, combo_multiplier)
 	SynthEngine.set_combo(combo)
-	stage_3d.set_target_multiplier(combo_multiplier)
+	var exit_hold: float = 1.15 if (old_mult >= 3 and combo_multiplier < 3) else 0.0
+	stage_3d.set_target_multiplier(combo_multiplier, exit_hold)
 	stage_3d.trigger_hit_bump(face.global_position, true, false, face)
 
 func activate_slow_motion(active: bool):

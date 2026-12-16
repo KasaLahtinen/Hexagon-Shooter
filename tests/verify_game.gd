@@ -181,6 +181,14 @@ func _run_tests():
 	var stage_3d = main.get_node("Stage3D")
 	_assert(stage_3d != null, "Stage3D node present")
 	_assert(stage_3d.sub_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "Stage3D starts asleep (UPDATE_DISABLED) at x1")
+	_assert(stage_3d.has_method("_prewarm_3d_pipeline"), "Stage3D exposes _prewarm_3d_pipeline()")
+	await stage_3d._prewarm_3d_pipeline()
+	var pool_all_hidden: bool = true
+	for item in stage_3d._proj_pool:
+		if item["node"].visible:
+			pool_all_hidden = false
+			break
+	_assert(not stage_3d.transition_ring.visible and not stage_3d.stage_texture.visible and pool_all_hidden and stage_3d.sub_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "Stage3D _prewarm_3d_pipeline() warms invisibly and returns cleanly to UPDATE_DISABLED")
 	_assert(stage_3d.orbit_light != null and stage_3d.transition_ring != null, "Stage3D OrbitLight and TransitionRing nodes present")
 	var env_3d: Environment = stage_3d.get_node("SubViewport/World3D/WorldEnvironment").environment
 	_assert(env_3d.ambient_light_energy <= 0.3, "3D ambient light energy kept low (<= 0.3) for metallic contrast")
@@ -196,8 +204,14 @@ func _run_tests():
 	_assert(stage_3d.sub_viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS, "Stage3D wakes up (UPDATE_ALWAYS) during 3D transition")
 	_assert(stage_3d._face_mirrors.size() == 18, "Stage3D mirrors all 18 extruded 3D faces")
 	_assert(abs(stage_3d.ring_nodes_3d[2].rotation.y - (-hex.outer_rot)) < 0.01, "Stage3D outer ring rotation mirrors 2D outer_rot")
+	stage_3d.set_target_multiplier(5)
+	for _f in range(15):
+		stage_3d._process(0.05)
+	stage_3d.set_target_multiplier(1, 1.15)
+	stage_3d._process(0.20)
+	_assert(stage_3d.blend_3d > 0.9, "Stage3D holds 3D blend briefly on mismatch so player sees broken-glass shatter")
 	stage_3d.reset_2d_immediately()
-	_assert(stage_3d.sub_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "Stage3D returns cleanly to UPDATE_DISABLED on reset")
+	_assert(stage_3d.sub_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED and is_equal_approx(stage_3d._exit_hold_timer, 0.0), "Stage3D returns cleanly to UPDATE_DISABLED on reset")
 
 	# Verify projectile set_visual_alpha fades top_level Trail cleanly & Stage3D mirrors as bevel Sprite3D
 	var p_trail_test = load("res://scenes/projectile.tscn").instantiate()
@@ -225,7 +239,36 @@ func _run_tests():
 	_assert(main.combo_multiplier == 4, "Combo 13 -> x4 multiplier")
 	main.combo_multiplier = main.compute_multiplier(21)
 	_assert(main.combo_multiplier == 5, "Combo 21 -> x5 MAX multiplier")
+
+	# Test 1-tier step-down on mismatch (x5 -> x4 -> x3 -> x2 -> x1)
+	var synth_ref = root.get_node("SynthEngine")
+	var sample_face_demote = hex.ring_nodes[2].get_child(0)
+	main.combo = 25
+	main.combo_multiplier = 5
+	synth_ref.set_combo(main.combo)
+	stage_3d.set_target_multiplier(5)
+	for _f in range(15):
+		stage_3d._process(0.05)
+
+	main._on_projectile_mismatched(sample_face_demote, 1)
+	_assert(main.combo == 13 and main.combo_multiplier == 4 and synth_ref.get_intensity_tier() == 3, "Mismatch at x5 steps down 1 tier to x4 (combo 13, tier 3)")
+	_assert(is_equal_approx(stage_3d.target_blend, 1.0) and is_equal_approx(stage_3d.target_pitch_deg, 20.0), "Mismatch x5->x4 stays in 3D at 20 deg tilt")
+
+	main._on_projectile_mismatched(sample_face_demote, 1)
+	_assert(main.combo == 7 and main.combo_multiplier == 3 and synth_ref.get_intensity_tier() == 2, "Mismatch at x4 steps down 1 tier to x3 (combo 7, tier 2)")
+	_assert(is_equal_approx(stage_3d.target_blend, 1.0) and is_equal_approx(stage_3d.target_pitch_deg, 14.0), "Mismatch x4->x3 stays in 3D at 14 deg tilt")
+
+	main._on_projectile_mismatched(sample_face_demote, 1)
+	_assert(main.combo == 3 and main.combo_multiplier == 2 and synth_ref.get_intensity_tier() == 1, "Mismatch at x3 steps down 1 tier to x2 (combo 3, tier 1)")
+	_assert(stage_3d._exit_hold_timer > 0.5, "Mismatch x3->x2 triggers 3D exit hold before fading to 2D")
+
+	main._on_projectile_mismatched(sample_face_demote, 1)
+	_assert(main.combo == 0 and main.combo_multiplier == 1 and synth_ref.get_intensity_tier() == 0, "Mismatch at x2 steps down 1 tier to x1 (combo 0, tier 0)")
+
+	stage_3d.reset_2d_immediately()
+	main.combo = 0
 	main.combo_multiplier = 1
+	synth_ref.set_combo(0)
 
 	await create_timer(0.25).timeout
 	_assert(abs(hex.ring_nodes[0].rotation) < 0.0001, "Ring0 remains stationary on rotate")
@@ -363,9 +406,12 @@ func _run_tests():
 		"res://THIRD_PARTY_LICENSES.md",
 		"res://CREDITS.md",
 		"res://docs/FDROID_SUBMISSION.md",
-		"res://.github/ISSUE_TEMPLATE/bug_report.yml"
+		"res://.github/ISSUE_TEMPLATE/bug_report.yml",
+		"res://.github/FUNDING.yml"
 	]:
 		_assert(FileAccess.file_exists(doc_path), "Compliance/issue file exists: %s" % doc_path)
+	var funding_text: String = FileAccess.get_file_as_string("res://.github/FUNDING.yml")
+	_assert(funding_text.contains("buy_me_a_coffee: kasalahtinen"), "FUNDING.yml configures buy_me_a_coffee: kasalahtinen")
 
 	var diag: String = main.ui.build_diagnostics_text()
 	_assert(diag.contains("eu.nekrodomos.hexagonshooter") and diag.contains("viewport_size="), "About diagnostics snapshot includes package_id and viewport_size")
@@ -373,6 +419,7 @@ func _run_tests():
 	_assert(bug_url.begins_with("https://github.com/KasaLahtinen/Hexagon-Shooter/issues/new?template=bug_report.yml&environment="), "Bug report URL pre-fills GitHub bug_report.yml template")
 	var lic_text: String = main.ui.build_licenses_text()
 	_assert(lic_text.contains("Godot Engine") and lic_text.contains("MIT"), "About licenses text includes Godot Engine MIT attribution")
+	_assert(main.ui.support_button != null and main.ui.build_support_url() == "https://buymeacoffee.com/kasalahtinen", "About modal exposes Buy Me a Coffee support button and URL")
 
 	main.game_active = false
 	main.ui.set_about_visible(true)
@@ -386,8 +433,22 @@ func _run_tests():
 	var sample_mesh_inst: MeshInstance3D = stage_3d._face_mirrors[sample_mirror_id]["mesh"]
 	var sample_arrays: Array = sample_mesh_inst.mesh.surface_get_arrays(0)
 	_assert(sample_arrays[Mesh.ARRAY_VERTEX].size() > 36, "Seamless beveled 3D facet mesh has multi-tier chamfered vertices (> 36)")
+	_assert(sample_arrays[Mesh.ARRAY_TEX_UV] != null and sample_arrays[Mesh.ARRAY_TEX_UV].size() == sample_arrays[Mesh.ARRAY_VERTEX].size(), "Seamless beveled 3D facet mesh includes UVs matching vertex count")
+
+	var sample_mat := sample_mesh_inst.material_override as ShaderMaterial
+	_assert(sample_mat != null and sample_mat.shader != null and sample_mat.shader.resource_path.ends_with("facet_3d_glass.gdshader"), "3D facet uses facet_3d_glass.gdshader ShaderMaterial")
 
 	var sample_face_2d = stage_3d._face_mirrors[sample_mirror_id]["face_2d"]
+	sample_face_2d.impact_uv = Vector2(0.74, 0.81)
+	sample_face_2d.face_health = 1
+	sample_face_2d.update_visuals()
+	stage_3d._sync_hexagon_3d(0.016)
+	_assert(float(sample_mat.get_shader_parameter("damage_level")) > 0.3, "Damaging a face drives 3D broken-glass damage_level > 0.3")
+	_assert((sample_mat.get_shader_parameter("impact_uv") as Vector2).distance_to(Vector2(0.74, 0.81)) < 0.01, "Damaging a face syncs impact_uv to 3D broken-glass shader")
+	sample_face_2d.heal(sample_face_2d.max_health)
+	stage_3d._sync_hexagon_3d(0.016)
+	_assert(is_equal_approx(float(sample_mat.get_shader_parameter("damage_level")), 0.0), "Healing a face resets 3D broken-glass damage_level to 0.0")
+	_assert(is_equal_approx(float(sample_face_2d._shader_mat.get_shader_parameter("health_ratio")), 1.0), "Healing a face resets 2D face_shader health_ratio to 1.0")
 	stage_3d.set_target_multiplier(4)
 	stage_3d.trigger_hit_bump(Vector2(180.0, 40.0), true, false, sample_face_2d)
 	stage_3d._process(0.016)

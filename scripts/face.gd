@@ -17,11 +17,30 @@ var sector_index: int = 0
 var color_index: int = 0
 var is_focus: bool = false
 
+var crack_seed: float = 0.0
+var impact_uv: Vector2 = Vector2(0.5, 0.72)
+var facet_aspect: float = 3.2
+var flash_amount: float = 0.0
+var flash_color: Color = Color.WHITE
+
 var _flash_tween: Tween
 var _shader_mat: ShaderMaterial
+static var _white_uv_tex: ImageTexture
+var _uv_center: Vector2 = Vector2.ZERO
+var _uv_u_dir: Vector2 = Vector2.RIGHT
+var _uv_v_dir: Vector2 = Vector2.DOWN
+var _uv_width: float = 80.0
+var _uv_depth: float = 25.0
 
 func _ready():
 	face_health = max_health
+	crack_seed = float(layer_index * 6 + sector_index) * 1.37 + 0.42
+	impact_uv = _default_impact_uv()
+	if _white_uv_tex == null:
+		var img := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+		img.fill(Color.WHITE)
+		_white_uv_tex = ImageTexture.create_from_image(img)
+	$Polygon2D.texture = _white_uv_tex
 	if $Polygon2D.material:
 		_shader_mat = $Polygon2D.material.duplicate()
 		$Polygon2D.material = _shader_mat
@@ -38,6 +57,24 @@ func set_face_points_polygon(polygon_points: Array):
 		Vector2(1.0, 0.0)
 	])
 	$CollisionPolygon2D.polygon = packed
+
+	if polygon_points.size() >= 4:
+		var p1: Vector2 = polygon_points[0]
+		var p2: Vector2 = polygon_points[1]
+		var p3: Vector2 = polygon_points[2]
+		var p4: Vector2 = polygon_points[3]
+		var inner_mid: Vector2 = (p1 + p4) * 0.5
+		var outer_mid: Vector2 = (p2 + p3) * 0.5
+		var u_vec: Vector2 = (p3 - p2) * 0.5 + (p4 - p1) * 0.5
+		var v_vec: Vector2 = outer_mid - inner_mid
+		_uv_width = maxf(1.0, u_vec.length())
+		_uv_u_dir = u_vec / _uv_width
+		_uv_depth = maxf(1.0, v_vec.length())
+		_uv_v_dir = v_vec / _uv_depth
+		_uv_center = (inner_mid + outer_mid) * 0.5
+		facet_aspect = clampf(_uv_width / _uv_depth, 1.5, 6.0)
+		if _shader_mat:
+			_shader_mat.set_shader_parameter("facet_aspect", facet_aspect)
 
 	# Place FocusMarker chevron along the outer edge (p2 -> p3)
 	if has_node("FocusMarker") and polygon_points.size() >= 4:
@@ -79,21 +116,39 @@ func set_beat_pulse(pulse: float):
 	if _shader_mat:
 		_shader_mat.set_shader_parameter("beat_pulse", pulse)
 
+func _default_impact_uv() -> Vector2:
+	return Vector2(0.32 + fposmod(crack_seed * 0.29, 0.36), 0.72)
+
+## Maps a global impact position into this facet's local UV space (u: a0->a1, v: inner->outer).
+func compute_local_impact_uv(global_hit_pos: Vector2) -> Vector2:
+	var rel: Vector2 = to_local(global_hit_pos) - _uv_center
+	var u: float = clampf(0.5 + rel.dot(_uv_u_dir) / _uv_width, 0.14, 0.86)
+	var v: float = clampf(0.5 + rel.dot(_uv_v_dir) / _uv_depth, 0.18, 0.90)
+	return Vector2(u, v)
+
 func update_visuals():
 	$Polygon2D.color = face_color
+	if face_health >= max_health:
+		impact_uv = _default_impact_uv()
 	if _shader_mat:
 		var ratio: float = clamp(float(face_health) / float(max(1, max_health)), 0.0, 1.0)
 		_shader_mat.set_shader_parameter("health_ratio", ratio)
+		_shader_mat.set_shader_parameter("crack_seed", crack_seed)
+		_shader_mat.set_shader_parameter("impact_uv", impact_uv)
+		_shader_mat.set_shader_parameter("facet_aspect", facet_aspect)
 
 func flash(flash_c: Color, duration: float = 0.22):
 	if _flash_tween and _flash_tween.is_valid():
 		_flash_tween.kill()
+	flash_color = flash_c
+	flash_amount = 1.0
 	if _shader_mat:
 		_shader_mat.set_shader_parameter("flash_color", flash_c)
 		_shader_mat.set_shader_parameter("flash_amount", 1.0)
 		_flash_tween = create_tween()
 		_flash_tween.tween_method(
 			func(val: float):
+				flash_amount = val
 				if is_instance_valid(_shader_mat):
 					_shader_mat.set_shader_parameter("flash_amount", val),
 			1.0,
@@ -143,6 +198,7 @@ func _on_area_entered(area: Area2D):
 		projectile_matched.emit(self, is_focus)
 	else:
 		var dmg: int = pdata.damage if pdata else 1
+		impact_uv = compute_local_impact_uv(area.global_position)
 		face_health -= dmg
 		update_visuals()
 		area.queue_free()

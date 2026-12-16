@@ -113,6 +113,7 @@ WebSite: https://nekrodomos.eu
 SourceCode: https://github.com/KasaLahtinen/Hexagon-Shooter
 IssueTracker: https://github.com/KasaLahtinen/Hexagon-Shooter/issues
 Changelog: https://github.com/KasaLahtinen/Hexagon-Shooter/releases
+Donate: https://buymeacoffee.com/kasalahtinen
 
 AutoName: Hexagon Shooter
 

@@ -540,20 +540,29 @@ vertical_alignment = 1
 [node name="ReportBugButton" type="Button" parent="AboutModal/Card"]
 layout_mode = 0
 offset_left = 28.0
-offset_top = 116.0
+offset_top = 114.0
 offset_right = 300.0
-offset_bottom = 172.0
+offset_bottom = 168.0
 theme_override_font_sizes/font_size = 20
 text = "REPORT BUG"
 
 [node name="CopyDiagButton" type="Button" parent="AboutModal/Card"]
 layout_mode = 0
 offset_left = 320.0
-offset_top = 116.0
+offset_top = 114.0
 offset_right = 592.0
-offset_bottom = 172.0
+offset_bottom = 168.0
 theme_override_font_sizes/font_size = 20
 text = "COPY DIAGNOSTICS"
+
+[node name="SupportButton" type="Button" parent="AboutModal/Card"]
+layout_mode = 0
+offset_left = 28.0
+offset_top = 180.0
+offset_right = 592.0
+offset_bottom = 232.0
+theme_override_font_sizes/font_size = 20
+text = "BUY ME A COFFEE"
 
 [node name="CopyStatusLabel" type="Label" parent="AboutModal/Card"]
 layout_mode = 1
@@ -561,9 +570,9 @@ anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -280.0
-offset_top = 176.0
+offset_top = 238.0
 offset_right = 280.0
-offset_bottom = 202.0
+offset_bottom = 264.0
 grow_horizontal = 2
 theme_override_font_sizes/font_size = 15
 text = ""
@@ -573,16 +582,16 @@ vertical_alignment = 1
 [node name="LicensesHeading" type="Label" parent="AboutModal/Card"]
 layout_mode = 0
 offset_left = 28.0
-offset_top = 210.0
+offset_top = 270.0
 offset_right = 592.0
-offset_bottom = 236.0
+offset_bottom = 296.0
 theme_override_font_sizes/font_size = 16
 text = "OPEN-SOURCE LICENSES (GODOT & THIRD-PARTY)"
 
 [node name="LicensesText" type="RichTextLabel" parent="AboutModal/Card"]
 layout_mode = 0
 offset_left = 28.0
-offset_top = 242.0
+offset_top = 302.0
 offset_right = 592.0
 offset_bottom = 768.0
 theme_override_font_sizes/normal_font_size = 14

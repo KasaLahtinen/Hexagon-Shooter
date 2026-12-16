@@ -16,6 +16,7 @@ const PROJ_VECTOR_PATHS := {
 	"powerup": "res://assets/vectors/proj_powerup.svg"
 }
 var PROJ_BEVEL_SHADER: Shader = preload("res://assets/projectile_3d_bevel.gdshader")
+var FACET_GLASS_SHADER: Shader = preload("res://assets/facet_3d_glass.gdshader")
 
 @onready var stage_texture: TextureRect = $Stage3DTexture
 @onready var sub_viewport: SubViewport = $SubViewport
@@ -59,6 +60,8 @@ var _proj_textures: Dictionary = {}      # kind -> Texture2D
 var _core_mat: StandardMaterial3D
 var _floor_mat: StandardMaterial3D
 var _last_applied_blend: float = -1.0
+var _prewarming: bool = false
+var _exit_hold_timer: float = 0.0
 
 var profiling_enabled: bool = false
 var prof_last_process_usec: int = 0
@@ -84,22 +87,89 @@ func setup(hex_node: Node2D, proj_container: Node2D):
 	hexagon_2d = hex_node
 	projectiles_2d = proj_container
 	_build_3d_hexagon_faces()
+	_sync_camera_projection()
+	if not DisplayServer.get_name().to_lower().contains("headless"):
+		call_deferred("_prewarm_3d_pipeline")
 
-func set_target_multiplier(mult: int):
+## Pre-warms 3D SubViewport FBO, PBR/bevel shaders, and projectile textures invisibly at boot.
+func _prewarm_3d_pipeline() -> void:
+	if blend_3d > 0.001 or not is_inside_tree():
+		return
+	_prewarming = true
+	stage_texture.visible = false
+	stage_texture.modulate.a = 0.0
+	transition_ring.visible = true
+	transition_ring.scale = Vector3.ONE
+
+	var warmed: Array[Dictionary] = []
+	var kinds: Array = PROJ_VECTOR_PATHS.keys()
+	for i in range(kinds.size()):
+		if _proj_pool.is_empty():
+			break
+		var item: Dictionary = _proj_pool.pop_back()
+		var sp: Sprite3D = item["node"]
+		var mat: ShaderMaterial = item["mat"]
+		var tex: Texture2D = _proj_textures.get(kinds[i], _proj_textures.get("straight", null))
+		sp.texture = tex
+		var tex_w: float = max(1.0, tex.get_size().x) if tex else 256.0
+		sp.pixel_size = 0.46 / tex_w
+		sp.position = Vector3(0.5 * float(i) - 0.75, 0.14, 0.0)
+		sp.visible = true
+		mat.set_shader_parameter("icon_tex", tex)
+		mat.set_shader_parameter("is_powerup", 1.0 if kinds[i] == "powerup" else 0.0)
+		warmed.append(item)
+
+	var prewarm_mat: ShaderMaterial = null
+	var prewarm_prev_dmg: float = 0.0
+	if not _face_mirrors.is_empty():
+		var first_key = _face_mirrors.keys()[0]
+		prewarm_mat = _face_mirrors[first_key]["mat"] as ShaderMaterial
+		if prewarm_mat:
+			prewarm_prev_dmg = float(prewarm_mat.get_shader_parameter("damage_level"))
+			prewarm_mat.set_shader_parameter("damage_level", 0.67)
+
+	sub_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await get_tree().process_frame
+	if is_inside_tree() and blend_3d <= 0.001:
+		sub_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await get_tree().process_frame
+
+	if is_instance_valid(prewarm_mat):
+		prewarm_mat.set_shader_parameter("damage_level", prewarm_prev_dmg)
+
+	for item in warmed:
+		var sp: Sprite3D = item["node"]
+		if is_instance_valid(sp):
+			sp.visible = false
+		_proj_pool.append(item)
+
+	if _transition_flash <= 0.01:
+		transition_ring.visible = false
+	_prewarming = false
+	if blend_3d <= 0.001:
+		sub_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_last_applied_blend = -1.0
+
+func set_target_multiplier(mult: int, hold_exit_sec: float = 0.0):
 	var was_3d: bool = target_blend > 0.5
 	if mult <= 2:
 		target_blend = 0.0
 		target_pitch_deg = 0.0
 		target_sway_deg = 0.0
+		if blend_3d > 0.5 and hold_exit_sec > 0.0:
+			_exit_hold_timer = maxf(_exit_hold_timer, hold_exit_sec)
 	elif mult == 3:
+		_exit_hold_timer = 0.0
 		target_blend = 1.0
 		target_pitch_deg = 14.0
 		target_sway_deg = 1.5
 	elif mult == 4:
+		_exit_hold_timer = 0.0
 		target_blend = 1.0
 		target_pitch_deg = 20.0
 		target_sway_deg = 2.5
 	else:
+		_exit_hold_timer = 0.0
 		target_blend = 1.0
 		target_pitch_deg = 25.0
 		target_sway_deg = 3.5
@@ -112,6 +182,7 @@ func set_target_multiplier(mult: int):
 func reset_2d_immediately():
 	blend_3d = 0.0
 	target_blend = 0.0
+	_exit_hold_timer = 0.0
 	current_pitch_deg = 0.0
 	target_pitch_deg = 0.0
 	current_sway_deg = 0.0
@@ -167,8 +238,11 @@ func trigger_hit_bump(hit_pos_2d: Vector2, is_mismatch: bool = false, is_focus: 
 func _process(delta: float):
 	var prof_t0: int = Time.get_ticks_usec() if profiling_enabled else 0
 	_time += delta
-	var blend_speed: float = 2.8 if target_blend > blend_3d else 3.4
-	blend_3d = move_toward(blend_3d, target_blend, delta * blend_speed)
+	if _exit_hold_timer > 0.0 and target_blend < blend_3d:
+		_exit_hold_timer = maxf(0.0, _exit_hold_timer - delta)
+	else:
+		var blend_speed: float = 2.8 if target_blend > blend_3d else 3.4
+		blend_3d = move_toward(blend_3d, target_blend, delta * blend_speed)
 
 	if _transition_flash > 0.0:
 		_transition_flash = max(0.0, _transition_flash - delta * 1.65)
@@ -206,6 +280,8 @@ func _sync_transition_fx():
 		transition_ring.visible = false
 
 func _apply_blend_visibility():
+	if _prewarming and blend_3d <= 0.001:
+		return
 	if is_equal_approx(blend_3d, _last_applied_blend):
 		return
 	_last_applied_blend = blend_3d
@@ -254,6 +330,7 @@ func _build_3d_hexagon_faces():
 		var radii: Vector2 = hexagon_2d.ring_radii[ring_idx] if ring_idx < hexagon_2d.ring_radii.size() else Vector2(72.0, 96.0)
 		var r_in: float = radii.x * WORLD_SCALE
 		var r_out: float = radii.y * WORLD_SCALE
+		var facet_aspect: float = clampf((0.5 * (r_in + r_out) * (PI / 3.0)) / maxf(0.05, (r_out - r_in) + height * 0.4), 1.5, 6.0)
 
 		for face_2d in ring_2d.get_children():
 			var a0: float = float(face_2d.sector_index) * (PI / 3.0)
@@ -263,11 +340,13 @@ func _build_3d_hexagon_faces():
 			mesh_inst.position = base_pos
 			mesh_inst.mesh = _build_seamless_facet_mesh(r_in, r_out, a0, a1, face_2d.position, height)
 
-			var mat := StandardMaterial3D.new()
-			mat.metallic = 0.62
-			mat.roughness = 0.28
-			mat.emission_enabled = true
-			mat.emission_energy_multiplier = 0.22
+			var mat := ShaderMaterial.new()
+			mat.shader = FACET_GLASS_SHADER
+			mat.set_shader_parameter("base_color", face_2d.face_color)
+			mat.set_shader_parameter("damage_level", 0.0)
+			mat.set_shader_parameter("crack_seed", face_2d.crack_seed)
+			mat.set_shader_parameter("impact_uv", face_2d.impact_uv)
+			mat.set_shader_parameter("facet_aspect", facet_aspect)
 			mesh_inst.material_override = mat
 			ring_3d.add_child(mesh_inst)
 
@@ -316,34 +395,45 @@ func _build_seamless_facet_mesh(r_in: float, r_out: float, a0: float, a1: float,
 	# 6-point beveled cross-section profile along miter rays a0 and a1
 	var profile_r: Array[float] = [r_out, r_out, r_out - bevel_r, r_in + bevel_r, r_in, r_in]
 	var profile_y: Array[float] = [0.0, height - bevel_h, height, height, height - bevel_h, 0.0]
+	var profile_v: Array[float] = [1.0, 0.86, 0.76, 0.24, 0.14, 0.0]
 
 	var p0: Array[Vector3] = []
 	var p1: Array[Vector3] = []
+	var uv0: Array[Vector2] = []
+	var uv1: Array[Vector2] = []
 	for k in range(6):
 		p0.append(Vector3(c0 * profile_r[k] - ox, profile_y[k], s0 * profile_r[k] - oz))
 		p1.append(Vector3(c1 * profile_r[k] - ox, profile_y[k], s1 * profile_r[k] - oz))
+		uv0.append(Vector2(0.0, profile_v[k]))
+		uv1.append(Vector2(1.0, profile_v[k]))
 
 	st.set_smooth_group(1)
 	for k in range(6):
 		var kn: int = (k + 1) % 6
-		_add_quad(st, p0[k], p1[k], p1[kn], p0[kn])
+		_add_quad_uv(st, p0[k], p1[k], p1[kn], p0[kn], uv0[k], uv1[k], uv1[kn], uv0[kn])
 
 	# Flat-shaded sealed miter end-caps at a0 and a1 so broken gaps stay solid
 	st.set_smooth_group(-1)
-	_add_quad(st, p0[0], p0[1], p0[2], p0[5])
-	_add_quad(st, p0[2], p0[3], p0[4], p0[5])
-	_add_quad(st, p1[5], p1[2], p1[1], p1[0])
-	_add_quad(st, p1[5], p1[4], p1[3], p1[2])
+	_add_quad_uv(st, p0[0], p0[1], p0[2], p0[5], uv0[0], uv0[1], uv0[2], uv0[5])
+	_add_quad_uv(st, p0[2], p0[3], p0[4], p0[5], uv0[2], uv0[3], uv0[4], uv0[5])
+	_add_quad_uv(st, p1[5], p1[2], p1[1], p1[0], uv1[5], uv1[2], uv1[1], uv1[0])
+	_add_quad_uv(st, p1[5], p1[4], p1[3], p1[2], uv1[5], uv1[4], uv1[3], uv1[2])
 
 	st.generate_normals()
 	return st.commit()
 
-func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3):
+func _add_quad_uv(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, uv_a: Vector2, uv_b: Vector2, uv_c: Vector2, uv_d: Vector2):
+	st.set_uv(uv_a)
 	st.add_vertex(a)
+	st.set_uv(uv_b)
 	st.add_vertex(b)
+	st.set_uv(uv_c)
 	st.add_vertex(c)
+	st.set_uv(uv_a)
 	st.add_vertex(a)
+	st.set_uv(uv_c)
 	st.add_vertex(c)
+	st.set_uv(uv_d)
 	st.add_vertex(d)
 
 func _load_projectile_textures():
@@ -437,12 +527,15 @@ func _sync_hexagon_3d(delta: float):
 		entry["bump_y_vel"] = byv
 		mesh_inst.position = entry["base_pos"] + entry["radial_dir"] * br + Vector3(0.0, by, 0.0)
 
-		var mat: StandardMaterial3D = entry["mat"]
+		var mat: ShaderMaterial = entry["mat"]
 		var hp_ratio: float = clamp(float(face_2d.face_health) / float(max(1, face_2d.max_health)), 0.0, 1.0)
-		var c: Color = face_2d.face_color
-		mat.albedo_color = c * lerp(0.28, 0.55, hp_ratio)
-		mat.emission = c
-		mat.emission_energy_multiplier = (0.16 + pulse * 0.12) * lerp(0.45, 1.0, hp_ratio) + (0.28 if face_2d.is_focus else 0.0)
+		mat.set_shader_parameter("base_color", face_2d.face_color)
+		mat.set_shader_parameter("damage_level", 1.0 - hp_ratio)
+		mat.set_shader_parameter("beat_pulse", pulse)
+		mat.set_shader_parameter("is_focus", 1.0 if face_2d.is_focus else 0.0)
+		mat.set_shader_parameter("impact_uv", face_2d.impact_uv)
+		mat.set_shader_parameter("flash_amount", face_2d.flash_amount)
+		mat.set_shader_parameter("flash_color", face_2d.flash_color)
 		entry["crest"].visible = face_2d.is_focus
 
 	# Orbiting metallic highlight light

@@ -1,5 +1,9 @@
 # Hexagon Shooter: Game Design Document
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-38f2ff?style=for-the-badge)](LICENSE)
+[![F-Droid Repo](https://img.shields.io/badge/F--Droid-fdroid.nekrodomos.eu-1976D2?style=for-the-badge&logo=f-droid&logoColor=white)](https://fdroid.nekrodomos.eu/)
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy_Me_A_Coffee-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/kasalahtinen)
+
 ## 1. Introduction
 
 **Hexagon Shooter** is a fast-paced, beat-synced neon arcade game for mobile and desktop (Godot 4.8 Mobile renderer). Players defend a central core surrounded by three concentric hexagonal armor rings (`Ring0` inner, `Ring1` middle, `Ring2` outer) against incoming projectiles arriving on the musical beat.
@@ -13,13 +17,13 @@
 * **Mobile & Desktop Controls:**
   * **Mobile Touch (Android):** Tap the center circle (within `outer_radius * 1.18`) to shift rings Inside → Outside; swipe vertically outside the center to shift rings; tap the left or right half to rotate the outer ring `-60°` / `+60°`.
   * **Desktop:** `A` / `Left` and `D` / `Right` (or **Left-Click** / **Right-Click**) rotate the outer ring `∓60°`; `Space` / `W` / `Up` (or **Middle-Click**) shifts rings Inside → Outside (`F9` toggles a 3D tilt preview).
-* **Multiplier-Driven Color & Pattern Progression:** Combo multipliers (`x1..x5`, aligned with `SynthEngine`'s 5 intensity tiers at combos `0, 3, 7, 13, 21`) progressively unlock enemy variety: `x1` spawns 1 color, `x2` introduces the 2nd color, `x3` unlocks all 3 colors, `x4` unlocks `curve` shots, and `x5` unlocks `homing` seekers.
+* **Multiplier-Driven Color & Pattern Progression:** Combo multipliers (`x1..x5`, aligned with `SynthEngine`'s 5 intensity tiers at combos `0, 3, 7, 13, 21`) progressively unlock enemy variety: `x1` spawns 1 color, `x2` introduces the 2nd color, `x3` unlocks all 3 colors, `x4` unlocks `curve` shots, and `x5` unlocks `homing` seekers. A mismatch steps down **one multiplier/tempo tier** (`x5 → x4 → x3 → x2 → x1`) with smooth downward BPM easing instead of resetting straight to `x1`.
 * **Beat-Locked Spawns & Patterns:** Projectiles spawn on 16th/quarter subdivisions from `SynthEngine.step_triggered` along 6 canonical sector lanes (`30° + sector * 60°`), with speeds calculated so straight shots reach `Ring2` on-beat. Higher scores introduce curved arcs, homing seekers, and golden power-up stars (`Shield`, `Slow-Mo`, `Color Sync`).
 * **Core Breach:** Destroying faces opens physical gaps into inner rings; a projectile hitting the central `Core` triggers Game Over.
 
 ## 3. Visuals & Audio Architecture
 
-* **Hybrid 2D ↔ 3D `SubViewport` Stage (`scenes/stage_3d.tscn`, `scripts/stage_3d.gd`):** All `Area2D` hitbox math stays strictly in 2D. At `x1–x2`, the 3D `SubViewport` sleeps (`UPDATE_DISABLED`, zero 3D GPU cost). At `x3–x5`, it triggers a **2D ↔ 3D transformation light wave** (`TransitionRing`, `CoreLight` surge, 2D bloom flash, and `SynthEngine.play_dimension_shift_sfx()`), crossfades seamlessly, and tilts into **Tactical Arcade Tilt** (`14°` → `20°` → `25°` pitch + gentle beat sway) with seamless miter-joined beveled metallic 3D rings, spring-damped 3D physical impact bumps (whole-hexagon knockback/tilt + per-facet recoil), an orbiting specular `OrbitLight`, a floating crystal core, bevel-shaded SVG `Sprite3D` projectiles (`assets/projectile_3d_bevel.gdshader`), and 3D floor rails.
+* **Hybrid 2D ↔ 3D `SubViewport` Stage (`scenes/stage_3d.tscn`, `scripts/stage_3d.gd`):** All `Area2D` hitbox math stays strictly in 2D. At `x1–x2`, the 3D `SubViewport` sleeps (`UPDATE_DISABLED`, zero 3D GPU cost) after an invisible 2-frame boot-time pipeline pre-warm (`_prewarm_3d_pipeline()`, preventing first-transition stutter). At `x3–x5`, it triggers a **2D ↔ 3D transformation light wave** (`TransitionRing`, `CoreLight` surge, 2D bloom flash, and `SynthEngine.play_dimension_shift_sfx()`), crossfades seamlessly, and tilts into **Tactical Arcade Tilt** (`14°` → `20°` → `25°` pitch + gentle beat sway) with seamless miter-joined beveled metallic 3D rings, a procedural 3D broken-glass damage shader (`assets/facet_3d_glass.gdshader`) driven by per-facet `impact_uv`, spring-damped 3D physical impact bumps (whole-hexagon knockback/tilt + per-facet recoil), an orbiting specular `OrbitLight`, a floating crystal core, bevel-shaded SVG `Sprite3D` projectiles (`assets/projectile_3d_bevel.gdshader`), and 3D floor rails. In 2D (`assets/face_shader.gdshader`), damaged faces show subtle neon cues (hairline stress fractures, local rim energy notch, and critical micro-flicker).
 * **Hi-Res Theme Backdrops & Vectorized `.svg` Sprites:** Theme backdrops (`assets/textures/bg_*.png`, dimmed during gameplay with a dark center vignette for contrast) and `app_icon.png` are paired with `potrace`-vectorized `.svg` projectile/powerup sprites (`assets/vectors/proj_*.svg`, traced from `assets/sources/proj_*.png`) for scalable, low-footprint mobile assets.
 * **Procedural Beat-Reactive Arena (`scripts/arena_bg.gd`):** Renders a themed radial vignette, 6 sector spawn-lane rails with per-spawn flashes, pulsing hexagonal radar rings, and expanding shockwaves.
 * **5-Tier Evolving Procedural Synth (`scripts/global/synth_engine.gd`):** Sample-accurate 64-step (4-bar `Am → F → C → G`) sequencer with a 24-voice 22.05 kHz chunked LUT DSP pool (`push_buffer`), 1-pole LP/HP filters, stereo panning, and soft-clip saturation. Evolves across 5 intensity tiers (`PULSE` 118 BPM → `GROOVE` → `DRIVE` → `SURGE` → `OVERDRIVE` 150+ BPM) with harmonized chord-aware SFX and a core-danger tension layer.
@@ -45,10 +49,11 @@ Hexagon-Shooter/
 │   └── global/
 │       └── synth_engine.gd    # 24-voice 22.05 kHz DSP synth, 4-bar 5-tier sequencer, beat/step/tier signals
 ├── assets/
-│   ├── face_shader.gdshader   # Local-UV neon glass & Focus rim shader
+│   ├── face_shader.gdshader   # Local-UV neon glass, subtle 2D damage cues & Focus rim shader
+│   ├── facet_3d_glass.gdshader # 3D Voronoi broken-glass damage shader for beveled hexagon facets
 │   └── projectile_shader.gdshader # White-hot core + HDR neon edge shader
 ├── tests/
-│   └── verify_game.gd         # Automated headless verification suite (128 assertions)
+│   └── verify_game.gd         # Automated headless verification suite (154 assertions)
 ├── fastlane/metadata/android/ # F-Droid store metadata & changelogs
 ├── scripts/dev/
 │   ├── benchmark_android.sh   # Staged Android APK benchmark & dumpsys gfxinfo runner
@@ -81,7 +86,7 @@ godot --headless --path . --quit-after 60
 
 * **Package ID:** `eu.nekrodomos.hexagonshooter` · **License:** MIT · **Permissions:** None
 * **Rendering:** Android mobile defaults to `gl_compatibility` (OpenGL ES 3.0) for locked 60 FPS on mobile GPUs; desktop uses `mobile` (Vulkan, `hdr_2d=true`) with automatic OpenGL ES 3.0 fallback (`fallback_to_opengl3=true`).
-* **Mobile Lifecycle:** Portrait orientation lock, display cutout / gesture-bar safe-area HUD padding, automatic pause + `SynthEngine` suspension when backgrounded, Android Back (`KEY_BACK` / `ui_cancel` / `NOTIFICATION_WM_GO_BACK_REQUEST`) navigation, and a zero-permission **Main Menu → About** modal with **Report Bug** (pre-filled GitHub Issue), **Copy Diagnostics**, and runtime **Open-Source Licenses** (`Engine.get_license_text()`).
+* **Mobile Lifecycle:** Portrait orientation lock, display cutout / gesture-bar safe-area HUD padding, automatic pause + `SynthEngine` suspension when backgrounded, Android Back (`KEY_BACK` / `ui_cancel` / `NOTIFICATION_WM_GO_BACK_REQUEST`) navigation, and a zero-permission **Main Menu → About** modal with **Report Bug** (pre-filled GitHub Issue), **Copy Diagnostics**, **Buy Me a Coffee** support link, and runtime **Open-Source Licenses** (`Engine.get_license_text()`).
 
 ### Exporting APKs Locally
 
@@ -131,3 +136,9 @@ Open the **Android Device Hub** pane in Antigravity and click **Mirror** on `med
   ./scripts/dev/generate_keystores.sh
   ```
   This creates `hexagon-shooter-release.jks` and `fdroid-repo-signing.jks` under `~/.local/share/nekrodomos-keystores/` (`0600`) and prints the exact `gh secret set` commands.
+
+## 8. Support
+
+Hexagon Shooter is 100% free, open-source, ad-free, and offline. If you enjoy playing it, you can support development here:
+
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy_Me_A_Coffee-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/kasalahtinen)

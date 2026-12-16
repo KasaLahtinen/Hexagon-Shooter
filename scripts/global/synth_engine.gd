@@ -106,8 +106,9 @@ func _ready():
 func _process(delta: float):
 	if audio_suspended:
 		return
-	# Smooth BPM & master filter transitions
-	current_bpm = lerp(current_bpm, target_bpm, min(1.0, delta * 5.0))
+	# Smooth BPM & master filter transitions (ramp up briskly, ease down smoothly on mismatch)
+	var bpm_rate: float = 5.0 if target_bpm >= current_bpm else 2.2
+	current_bpm = lerp(current_bpm, target_bpm, min(1.0, delta * bpm_rate))
 	master_cutoff = lerp(master_cutoff, target_master_cutoff, min(1.0, delta * 6.0))
 	samples_per_step = max(512, int((60.0 / current_bpm) / 4.0 * SAMPLE_HZ))
 
