@@ -290,8 +290,9 @@ jobs:
             "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose --print-certs "$apk"
             "$ANDROID_HOME/build-tools/36.1.0/aapt2" dump badging "$apk" | head -n 5
             PERMS=$("$ANDROID_HOME/build-tools/36.1.0/aapt2" dump permissions "$apk" | grep "uses-permission" || true)
-            if [[ -n "$PERMS" ]]; then
-              echo "ERROR: Unexpected permissions in $apk: $PERMS" >&2
+            EXPECTED="uses-permission: name='android.permission.INTERNET'"
+            if [[ "$PERMS" != "$EXPECTED" ]]; then
+              echo "ERROR: Unexpected permissions in $apk (expected only INTERNET): $PERMS" >&2
               exit 1
             fi
             SIZE_BYTES=$(stat -c%s "$apk")

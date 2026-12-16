@@ -29,8 +29,10 @@ const SUPPORT_URL: String = "https://buymeacoffee.com/kasalahtinen"
 @onready var best_score_label: Label = $MainMenu/BestScoreLabel
 @onready var play_button: Button = $MainMenu/PlayButton
 @onready var theme_button: Button = $MainMenu/ThemeButton
+@onready var leaderboard_button: Button = $MainMenu/LeaderboardButton
 @onready var replay_tutorial_button: Button = $MainMenu/ReplayTutorialButton
 @onready var legend_label: Label = $MainMenu/LegendLabel
+@onready var account_button: Button = $MainMenu/AccountButton
 @onready var about_button: Button = $MainMenu/AboutButton
 
 @onready var about_modal: Control = $AboutModal
@@ -54,25 +56,61 @@ const SUPPORT_URL: String = "https://buymeacoffee.com/kasalahtinen"
 @onready var new_best_badge: Label = $GameOverMenu/Card/NewBestBadge
 @onready var final_score_label: Label = $GameOverMenu/Card/FinalScoreLabel
 @onready var game_over_best_label: Label = $GameOverMenu/Card/BestScoreLabel
+@onready var online_status_label: Label = $GameOverMenu/Card/OnlineStatusLabel
 @onready var retry_button: Button = $GameOverMenu/Card/RetryButton
 @onready var game_over_menu_button: Button = $GameOverMenu/Card/MenuButton
+
+@onready var leaderboard_modal: Control = $LeaderboardModal
+@onready var leaderboard_card: Panel = $LeaderboardModal/Card
+@onready var leaderboard_status_label: Label = $LeaderboardModal/Card/StatusLabel
+@onready var leaderboard_entries_text: RichTextLabel = $LeaderboardModal/Card/EntriesText
+@onready var leaderboard_my_rank_label: Label = $LeaderboardModal/Card/MyRankLabel
+@onready var leaderboard_refresh_button: Button = $LeaderboardModal/Card/RefreshButton
+@onready var leaderboard_signin_button: Button = $LeaderboardModal/Card/BoardSignInButton
+@onready var close_leaderboard_button: Button = $LeaderboardModal/Card/CloseLeaderboardButton
+
+@onready var account_modal: Control = $AccountModal
+@onready var account_card: Panel = $AccountModal/Card
+@onready var account_info_label: Label = $AccountModal/Card/AccountInfoLabel
+@onready var pairing_code_label: Label = $AccountModal/Card/PairingCodeLabel
+@onready var auth_status_label: Label = $AccountModal/Card/AuthStatusLabel
+@onready var sign_in_action_button: Button = $AccountModal/Card/SignInActionButton
+@onready var open_browser_button: Button = $AccountModal/Card/OpenBrowserButton
+@onready var copy_code_button: Button = $AccountModal/Card/CopyCodeButton
+@onready var sign_out_button: Button = $AccountModal/Card/SignOutButton
+@onready var server_label: Label = $AccountModal/Card/ServerLabel
+@onready var close_account_button: Button = $AccountModal/Card/CloseAccountButton
 
 var _last_score: int = 0
 var _hints_faded: bool = false
 var _base_offsets: Dictionary = {}
 var _licenses_populated: bool = false
+var _pending_verify_url: String = ""
+var _pending_user_code: String = ""
 
 func _ready():
 	hud.hide()
 	pause_menu.hide()
 	game_over_menu.hide()
 	about_modal.hide()
+	leaderboard_modal.hide()
+	account_modal.hide()
 	main_menu.show()
 
 	play_button.pressed.connect(_on_play_pressed)
 	theme_button.pressed.connect(_on_theme_pressed)
+	leaderboard_button.pressed.connect(_on_leaderboard_pressed)
 	replay_tutorial_button.pressed.connect(_on_replay_tutorial_pressed)
+	account_button.pressed.connect(_on_account_pressed)
 	about_button.pressed.connect(_on_about_pressed)
+	leaderboard_refresh_button.pressed.connect(_on_leaderboard_refresh_pressed)
+	leaderboard_signin_button.pressed.connect(_on_leaderboard_signin_pressed)
+	close_leaderboard_button.pressed.connect(_on_close_leaderboard_pressed)
+	sign_in_action_button.pressed.connect(_on_sign_in_action_pressed)
+	open_browser_button.pressed.connect(_on_open_browser_pressed)
+	copy_code_button.pressed.connect(_on_copy_code_pressed)
+	sign_out_button.pressed.connect(_on_sign_out_pressed)
+	close_account_button.pressed.connect(_on_close_account_pressed)
 	report_bug_button.pressed.connect(_on_report_bug_pressed)
 	copy_diag_button.pressed.connect(_on_copy_diag_pressed)
 	support_button.pressed.connect(_on_support_pressed)
@@ -90,6 +128,11 @@ func _ready():
 	get_viewport().size_changed.connect(_apply_safe_area_insets)
 	_apply_safe_area_insets()
 
+	ScoreClient.device_flow_started.connect(_on_device_flow_started)
+	ScoreClient.device_flow_status.connect(_on_device_flow_status)
+	ScoreClient.leaderboard_loaded.connect(_on_leaderboard_loaded)
+	ScoreClient.auth_state_changed.connect(_on_ui_auth_state_changed)
+
 func apply_theme_colors():
 	var accent: Color = Palette.get_accent()
 	var colors: Array = Palette.get_colors()
@@ -102,8 +145,18 @@ func apply_theme_colors():
 
 	_style_button(play_button, accent)
 	_style_button(theme_button, secondary)
+	_style_button(leaderboard_button, accent)
 	_style_button(replay_tutorial_button, Color(0.65, 0.72, 0.88))
+	_style_button(account_button, accent)
 	_style_button(about_button, Color(0.65, 0.72, 0.88))
+	_style_button(leaderboard_refresh_button, secondary)
+	_style_button(leaderboard_signin_button, accent)
+	_style_button(close_leaderboard_button, Color(0.65, 0.72, 0.88))
+	_style_button(sign_in_action_button, accent)
+	_style_button(open_browser_button, secondary)
+	_style_button(copy_code_button, secondary)
+	_style_button(sign_out_button, Color(1.0, 0.35, 0.45))
+	_style_button(close_account_button, Color(0.65, 0.72, 0.88))
 	_style_button(report_bug_button, Color(1.0, 0.85, 0.35))
 	_style_button(copy_diag_button, secondary)
 	_style_button(support_button, Color(1.0, 0.87, 0.0))
@@ -120,6 +173,8 @@ func apply_theme_colors():
 	_style_panel(pause_card, accent)
 	_style_panel(game_over_card, Color(1.0, 0.22, 0.35))
 	_style_panel(about_card, accent)
+	_style_panel(leaderboard_card, accent)
+	_style_panel(account_card, accent)
 
 	var pill_style := StyleBoxFlat.new()
 	pill_style.bg_color = Color(0.05, 0.06, 0.12, 0.75)
@@ -287,7 +342,7 @@ func _cache_base_offsets() -> void:
 	var nodes: Array[Control] = [
 		score_label, combo_label, music_pill, message_label, slow_mo_bar,
 		pause_button, skip_tutorial_button, tutorial_banner,
-		title_label, best_score_label, about_button,
+		title_label, best_score_label, account_button, about_button,
 		touch_hint_label, legend_label
 	]
 	for node in nodes:
@@ -317,7 +372,7 @@ func apply_safe_area_insets(top_inset: float, bottom_inset: float) -> void:
 	var top_nodes: Array[Control] = [
 		score_label, combo_label, music_pill, message_label, slow_mo_bar,
 		pause_button, skip_tutorial_button, tutorial_banner,
-		title_label, best_score_label, about_button
+		title_label, best_score_label, account_button, about_button
 	]
 	for node in top_nodes:
 		if is_instance_valid(node) and _base_offsets.has(node):
@@ -357,6 +412,186 @@ func set_about_visible(visible_state: bool) -> void:
 ## Returns true when the About modal is currently visible.
 func is_about_visible() -> bool:
 	return about_modal.visible
+
+## Shows or hides the Global Leaderboard modal and triggers a refresh when opened.
+func set_leaderboard_visible(visible_state: bool) -> void:
+	leaderboard_modal.visible = visible_state
+	if visible_state:
+		leaderboard_signin_button.visible = not ScoreClient.is_signed_in()
+		leaderboard_status_label.modulate = Palette.get_accent()
+		leaderboard_status_label.text = "LOADING GLOBAL TOP 20..."
+		leaderboard_entries_text.text = ""
+		leaderboard_my_rank_label.text = ""
+		ScoreClient.fetch_leaderboard(20)
+
+## Returns true when the Global Leaderboard modal is currently visible.
+func is_leaderboard_visible() -> bool:
+	return leaderboard_modal.visible
+
+## Shows or hides the Nekrodomos.EU Account / Browser Sign-In modal.
+func set_account_visible(visible_state: bool) -> void:
+	account_modal.visible = visible_state
+	if visible_state:
+		_refresh_account_modal()
+	else:
+		ScoreClient.cancel_device_sign_in()
+
+## Returns true when the Account modal is currently visible.
+func is_account_visible() -> bool:
+	return account_modal.visible
+
+## Updates Main Menu account button text and Account modal summary.
+func update_account_state(signed_in: bool, handle: String, _global_best: int = 0, _global_rank: int = 0) -> void:
+	if signed_in:
+		account_button.text = "@" + handle.to_upper()
+	else:
+		account_button.text = "SIGN IN"
+	if account_modal.visible:
+		_refresh_account_modal()
+	if leaderboard_modal.visible:
+		leaderboard_signin_button.visible = not signed_in
+
+## Updates the Game Over card's online verification / rank status line.
+func set_game_over_online_status(text: String, color: Color) -> void:
+	online_status_label.modulate = color
+	online_status_label.text = text
+
+func _refresh_account_modal() -> void:
+	server_label.text = "SERVER: " + ScoreClient.get_api_base_url()
+	if ScoreClient.is_signed_in():
+		var best_str: String = str(ScoreClient.get_global_best())
+		var rank_str: String = ("#%d" % ScoreClient.get_global_rank()) if ScoreClient.get_global_rank() > 0 else "UNRANKED"
+		account_info_label.text = "SIGNED IN AS @%s\nGLOBAL BEST: %s  (%s)" % [
+			ScoreClient.get_handle().to_upper(), best_str, rank_str
+		]
+		pairing_code_label.hide()
+		open_browser_button.hide()
+		copy_code_button.hide()
+		sign_in_action_button.hide()
+		sign_out_button.show()
+		auth_status_label.modulate = Palette.get_accent()
+		auth_status_label.text = "ARCADE RUNS AUTO-VERIFY ON GAME OVER"
+	else:
+		account_info_label.text = "OPTIONAL: SIGN IN VIA BROWSER TO VERIFY & SUBMIT HIGH SCORES."
+		sign_out_button.hide()
+		sign_in_action_button.show()
+		sign_in_action_button.disabled = false
+		if _pending_user_code.is_empty():
+			pairing_code_label.hide()
+			open_browser_button.hide()
+			copy_code_button.hide()
+			auth_status_label.text = ""
+		if not ScoreClient.is_online_auth_supported():
+			sign_in_action_button.disabled = true
+			auth_status_label.modulate = Color(1.0, 0.85, 0.4)
+			auth_status_label.text = "SIGN IN AVAILABLE ON ANDROID & DESKTOP APP"
+
+func _on_leaderboard_pressed() -> void:
+	set_leaderboard_visible(true)
+
+func _on_leaderboard_refresh_pressed() -> void:
+	set_leaderboard_visible(true)
+
+func _on_leaderboard_signin_pressed() -> void:
+	set_leaderboard_visible(false)
+	set_account_visible(true)
+
+func _on_close_leaderboard_pressed() -> void:
+	set_leaderboard_visible(false)
+
+func _on_account_pressed() -> void:
+	set_account_visible(true)
+
+func _on_close_account_pressed() -> void:
+	_pending_user_code = ""
+	_pending_verify_url = ""
+	set_account_visible(false)
+
+func _on_sign_in_action_pressed() -> void:
+	_pending_user_code = ""
+	_pending_verify_url = ""
+	ScoreClient.start_device_sign_in()
+
+func _on_open_browser_pressed() -> void:
+	if not _pending_verify_url.is_empty():
+		OS.shell_open(_pending_verify_url)
+
+func _on_copy_code_pressed() -> void:
+	if not _pending_user_code.is_empty():
+		DisplayServer.clipboard_set(_pending_user_code)
+		auth_status_label.modulate = Palette.get_accent()
+		auth_status_label.text = "PAIRING CODE COPIED TO CLIPBOARD"
+
+func _on_sign_out_pressed() -> void:
+	_pending_user_code = ""
+	_pending_verify_url = ""
+	ScoreClient.sign_out()
+	_refresh_account_modal()
+
+func _on_device_flow_started(user_code: String, verification_url: String, _expires_in: int) -> void:
+	_pending_user_code = user_code
+	_pending_verify_url = verification_url
+	pairing_code_label.text = user_code
+	pairing_code_label.modulate = Color(1.0, 0.88, 0.35)
+	pairing_code_label.show()
+	open_browser_button.show()
+	copy_code_button.show()
+
+func _on_device_flow_status(status: String, message: String) -> void:
+	if status == "approved":
+		_pending_user_code = ""
+		_pending_verify_url = ""
+		auth_status_label.modulate = Color(0.45, 1.0, 0.65)
+	elif status == "error" or status == "denied" or status == "expired":
+		_pending_user_code = ""
+		_pending_verify_url = ""
+		pairing_code_label.hide()
+		open_browser_button.hide()
+		copy_code_button.hide()
+		auth_status_label.modulate = Color(1.0, 0.45, 0.5)
+	else:
+		auth_status_label.modulate = Palette.get_accent()
+	auth_status_label.text = message
+
+func _on_ui_auth_state_changed(signed_in: bool, handle: String) -> void:
+	update_account_state(signed_in, handle, ScoreClient.get_global_best(), ScoreClient.get_global_rank())
+
+func _on_leaderboard_loaded(ok: bool, data: Dictionary, error_msg: String) -> void:
+	if not leaderboard_modal.visible:
+		return
+	if not ok:
+		leaderboard_status_label.modulate = Color(1.0, 0.55, 0.45)
+		leaderboard_status_label.text = error_msg
+		leaderboard_entries_text.text = "Could not load global scores.\nPlay offline anytime — your local BEST is saved."
+		leaderboard_my_rank_label.text = ""
+		return
+	var entries: Array = data.get("entries", [])
+	var total_players: int = int(data.get("total_players", entries.size()))
+	leaderboard_status_label.modulate = Palette.get_accent()
+	leaderboard_status_label.text = "%d VERIFIED PLAYERS" % total_players
+	if entries.is_empty():
+		leaderboard_entries_text.text = "No verified scores yet. Be the first!"
+	else:
+		var lines: PackedStringArray = []
+		for e in entries:
+			lines.append("#%02d  %-16s  %7d  (x%d)" % [
+				int(e.get("rank", 0)),
+				str(e.get("handle", "")),
+				int(e.get("score", 0)),
+				int(e.get("max_combo", 0)),
+			])
+		leaderboard_entries_text.text = "\n".join(lines)
+	var me: Dictionary = data.get("me", {}) if data.get("me", {}) is Dictionary else {}
+	if not me.is_empty():
+		var rk: int = int(me.get("rank", 0))
+		var rk_txt: String = ("#%d" % rk) if rk > 0 else "UNRANKED"
+		leaderboard_my_rank_label.modulate = Color(1.0, 0.88, 0.35)
+		leaderboard_my_rank_label.text = "YOU: @%s  •  RANK %s  •  BEST %d" % [
+			str(me.get("handle", "")), rk_txt, int(me.get("score", 0))
+		]
+	else:
+		leaderboard_my_rank_label.modulate = Color(0.75, 0.82, 0.95)
+		leaderboard_my_rank_label.text = "SIGN IN TO COMPETE ON THE GLOBAL BOARD"
 
 ## Builds a lightweight, non-PII diagnostic snapshot for bug reports.
 func build_diagnostics_text() -> String:

@@ -1,6 +1,6 @@
 # Minimal Godot 4.8-stable Android release template SCons flags for Hexagon Shooter
 # Targets: OpenGL ES 3.0 (gl_compatibility) only, 2D + lightweight 3D stage,
-# 2D physics (Area2D), GDScript, FreeType + fallback text server, WebP/PNG/SVG.
+# 2D physics (Area2D), GDScript, FreeType + fallback text server, WebP/PNG/SVG, TLS/HTTPS (mbedtls).
 optimize=size
 lto=thin
 debug_symbols=no
@@ -25,3 +25,4 @@ module_godot_physics_2d_enabled=yes
 module_freetype_enabled=yes
 module_text_server_fb_enabled=yes
 module_webp_enabled=yes
+module_mbedtls_enabled=yes

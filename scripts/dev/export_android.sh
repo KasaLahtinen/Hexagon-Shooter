@@ -64,6 +64,7 @@ tar -C "$REPO_ROOT" \
   --exclude='build' \
   --exclude='fastlane' \
   --exclude='scripts/dev' \
+  --exclude='server' \
   --exclude='site' \
   -cf - . | tar -C "$STAGE_DIR" -xf -
 

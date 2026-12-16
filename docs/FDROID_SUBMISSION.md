@@ -11,8 +11,8 @@ This document tracks licensing compliance and provides ready-to-submit manifests
 | **App License** | Pass | MIT ([LICENSE](../LICENSE)) |
 | **Engine & Third-Party Notices** | Pass | Godot 4.8 (MIT) + bundled FOSS libraries documented in [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) and displayed at runtime in **Main Menu → About → Open-Source Licenses** via `Engine.get_license_text()` & `Engine.get_copyright_info()` |
 | **Asset Provenance** | Pass | Procedural synth audio (MIT); `.svg` projectiles & theme PNGs dedicated `CC0-1.0` in [CREDITS.md](../CREDITS.md); zero third-party trademarks or ads |
-| **Android Permissions** | Pass | **0 permissions** declared (`aapt2 dump permissions` verified) |
-| **Anti-Features** | Pass | None (no `NonFreeNet`, no ads, no tracking) |
+| **Android Permissions** | Pass | **`android.permission.INTERNET` only** (`aapt2 dump permissions` verified); zero network traffic unless user taps Sign In or Leaderboard |
+| **Anti-Features** | Pass | None (no `NonFreeNet` — backend Node-RED flows, PostgreSQL schema & OpenAPI contract are MIT-licensed in `server/`; no ads, no tracking) |
 | **Clean Clone Build** | Pass | Tracked `project.godot` has no gitignored editor plugins (`toggle_mcp.py off`) |
 | **Fastlane Metadata** | Pass | `fastlane/metadata/android/en-US/` includes `title.txt`, `short_description.txt`, `full_description.txt`, `changelogs/`, `icon.png`, `featureGraphic.png`, and `phoneScreenshots/` |
 
@@ -154,6 +154,7 @@ Builds:
         brotli=no disable_physics_3d=yes disable_navigation_2d=yes disable_navigation_3d=yes
         disable_xr=yes modules_enabled_by_default=no module_gdscript_enabled=yes module_godot_physics_2d_enabled=yes
         module_freetype_enabled=yes module_text_server_fb_enabled=yes module_webp_enabled=yes
+        module_mbedtls_enabled=yes
       - cd platform/android/java
       - sed -i 's/gradle-8.14.5-bin.zip/gradle-8.14.3-bin.zip/' gradle/wrapper/gradle-wrapper.properties
       - gradlew-fdroid generateGodotTemplates
@@ -198,6 +199,7 @@ Builds:
         brotli=no disable_physics_3d=yes disable_navigation_2d=yes disable_navigation_3d=yes
         disable_xr=yes modules_enabled_by_default=no module_gdscript_enabled=yes module_godot_physics_2d_enabled=yes
         module_freetype_enabled=yes module_text_server_fb_enabled=yes module_webp_enabled=yes
+        module_mbedtls_enabled=yes
       - cd platform/android/java
       - sed -i 's/gradle-8.14.5-bin.zip/gradle-8.14.3-bin.zip/' gradle/wrapper/gradle-wrapper.properties
       - gradlew-fdroid generateGodotTemplates
@@ -232,7 +234,7 @@ module_freetype_enabled=yes module_text_server_fb_enabled=yes module_webp_enable
 ```
 
 - **Build time inside `buildserver-trixie`:** **~6m50s** per ABI (vs ~30–34m unstripped).
-- **`arm64-v8a` stripped:** `14,258,265` bytes (`13.60 MiB`, `libgodot_android.so` `28.85 MiB`), `aapt2` **0 permissions**, verified live at 60 FPS on Samsung SM-G991B with 0 logcat errors.
+- **`module_mbedtls_enabled=yes`** is enabled in `godot_android_minimal.scons` for TLS/HTTPS support (`ScoreClient`).
 - **`armeabi-v7a` stripped:** `scripts/dev/build_stripped_template.sh arm32` (`13.24 MB` template APK, `29.94 MB` `libgodot_android.so`).
 
 ---

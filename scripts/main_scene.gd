@@ -52,6 +52,13 @@ var _last_pill_tier: String = ""
 var _last_pill_bpm: int = -1
 var _last_rhythm_tier: int = 0
 
+var _run_matches: int = 0
+var _run_focus_matches: int = 0
+var _run_mismatches: int = 0
+var _run_powerups: int = 0
+var _run_active_sec: float = 0.0
+var _run_was_tutorial: bool = false
+
 func _ready():
 	_load_highscore()
 	_init_particle_pool()
@@ -87,6 +94,15 @@ func _ready():
 	SynthEngine.step_triggered.connect(_on_synth_step)
 	SynthEngine.beat_triggered.connect(_on_synth_beat)
 	SynthEngine.tier_changed.connect(_on_synth_tier_changed)
+
+	ScoreClient.score_submitted.connect(_on_score_submitted)
+	ScoreClient.auth_state_changed.connect(_on_auth_state_changed)
+	ui.update_account_state(
+		ScoreClient.is_signed_in(),
+		ScoreClient.get_handle(),
+		ScoreClient.get_global_best(),
+		ScoreClient.get_global_rank()
+	)
 
 func _init_particle_pool():
 	var soft_circle := GradientTexture2D.new()
@@ -124,6 +140,9 @@ func _init_particle_pool():
 		_particle_pool.append(p)
 
 func _process(delta: float):
+	if game_active and not get_tree().paused:
+		_run_active_sec += delta
+
 	# Subtle idle rotation in Main Menu
 	if not game_active and not get_tree().paused:
 		hexagon.target_outer_rot += delta * 0.22
@@ -185,6 +204,14 @@ func _begin_run(start_with_tutorial: bool):
 	_last_pill_tier = ""
 	_last_pill_bpm = -1
 	_last_rhythm_tier = 0
+	_run_matches = 0
+	_run_focus_matches = 0
+	_run_mismatches = 0
+	_run_powerups = 0
+	_run_active_sec = 0.0
+	_run_was_tutorial = start_with_tutorial
+	if not start_with_tutorial and ScoreClient.is_signed_in():
+		ScoreClient.start_run_session()
 	activate_slow_motion(false)
 	get_tree().paused = false
 	Engine.time_scale = 1.0
@@ -549,6 +576,9 @@ func _spawn_floating_text(pos: Vector2, text: String, color: Color):
 	tw.chain().tween_callback(lbl.queue_free)
 
 func _on_projectile_matched(face, is_focus: bool):
+	_run_matches += 1
+	if is_focus:
+		_run_focus_matches += 1
 	var fx_color: Color = Color(1.0, 0.92, 0.4) if is_focus else face.face_color
 	spawn_particles(face.global_position, fx_color, 40 if is_focus else 24)
 	var old_mult: int = combo_multiplier
@@ -583,6 +613,7 @@ func _on_projectile_matched(face, is_focus: bool):
 	stage_3d.trigger_hit_bump(face.global_position, false, is_focus, face)
 
 func _on_projectile_mismatched(face, _damage: int):
+	_run_mismatches += 1
 	spawn_particles(face.global_position, Color(1.0, 0.15, 0.25), 26)
 	var old_mult: int = combo_multiplier
 	demote_combo_on_mismatch()
@@ -606,6 +637,7 @@ func activate_slow_motion(active: bool):
 			p.gameplay_time_scale = gameplay_time_scale
 
 func _on_powerup_collected(powerup_type: String, hit_pos: Vector2):
+	_run_powerups += 1
 	spawn_particles(hit_pos, Color.GOLD, 36)
 	arena_bg.trigger_shockwave(Color.GOLD, 420.0)
 	stage_3d.trigger_hit_bump(hit_pos, false, true, null)
@@ -644,6 +676,56 @@ func _on_game_over():
 	get_tree().paused = true
 	ui.show_game_over(score, best_score, max_combo, is_new_best)
 
+	if ScoreClient.is_signed_in():
+		if _run_was_tutorial:
+			ui.set_game_over_online_status("WARM-UP RUN · PLAY ARCADE TO SUBMIT", Color(0.7, 0.78, 0.92))
+		elif score <= 0:
+			ui.set_game_over_online_status("SCORE 0 · NOT SUBMITTED", Color(0.7, 0.78, 0.92))
+		elif ScoreClient.has_active_run_session():
+			ui.set_game_over_online_status("VERIFYING SCORE ON NEKRODOMOS.EU...", Palette.get_accent())
+			ScoreClient.submit_run(build_run_telemetry())
+		else:
+			ui.set_game_over_online_status("OFFLINE AT RUN START · SAVED LOCALLY", Color(1.0, 0.82, 0.4))
+	else:
+		ui.set_game_over_online_status("LOCAL ONLY · SIGN IN ON MENU FOR GLOBAL RANKS", Color(0.68, 0.75, 0.88))
+
+## Builds the verified run telemetry snapshot for anti-cheat score submission.
+func build_run_telemetry() -> Dictionary:
+	return {
+		"score": score,
+		"max_combo": max_combo,
+		"bars_survived": bars_survived,
+		"matches": _run_matches,
+		"focus_matches": _run_focus_matches,
+		"mismatches": _run_mismatches,
+		"powerups_collected": _run_powerups,
+		"duration_sec": snappedf(_run_active_sec, 0.1),
+	}
+
+func _on_score_submitted(accepted: bool, result: Dictionary) -> void:
+	if not ui.is_game_over_visible():
+		return
+	if accepted:
+		var rk: int = int(result.get("rank", 0))
+		var tot: int = int(result.get("total_players", 0))
+		if bool(result.get("is_new_best", false)):
+			ui.set_game_over_online_status("NEW GLOBAL BEST! RANK #%d / %d ★" % [rk, tot], Color(1.0, 0.88, 0.3))
+		elif rk > 0:
+			ui.set_game_over_online_status("VERIFIED · GLOBAL RANK #%d / %d" % [rk, tot], Palette.get_accent())
+		else:
+			ui.set_game_over_online_status("VERIFIED ON NEKRODOMOS.EU", Palette.get_accent())
+	else:
+		var reason: String = str(result.get("reason", "offline"))
+		if reason == "session_expired":
+			ui.set_game_over_online_status("SESSION EXPIRED · PLEASE SIGN IN AGAIN", Color(1.0, 0.55, 0.45))
+		elif reason == "network_error" or reason == "offline_no_session":
+			ui.set_game_over_online_status("OFFLINE · BEST SAVED LOCALLY", Color(1.0, 0.82, 0.4))
+		else:
+			ui.set_game_over_online_status("REJECTED (%s)" % reason.to_upper(), Color(1.0, 0.45, 0.5))
+
+func _on_auth_state_changed(signed_in: bool, handle: String) -> void:
+	ui.update_account_state(signed_in, handle, ScoreClient.get_global_best(), ScoreClient.get_global_rank())
+
 func _unhandled_input(event: InputEvent):
 	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9:
 		var next_mult: int = 5 if stage_3d.target_blend < 0.5 else 1
@@ -676,6 +758,10 @@ func handle_back_request() -> void:
 			_on_pause_toggled(false)
 	elif ui.is_game_over_visible():
 		_on_main_menu_requested()
+	elif ui.is_leaderboard_visible():
+		ui.set_leaderboard_visible(false)
+	elif ui.is_account_visible():
+		ui.set_account_visible(false)
 	elif ui.is_about_visible():
 		ui.set_about_visible(false)
 	elif ui.is_main_menu_visible():
