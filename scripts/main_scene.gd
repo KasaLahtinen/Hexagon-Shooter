@@ -223,6 +223,8 @@ func _begin_run(start_with_tutorial: bool):
 	stage_3d.set_target_multiplier(1)
 	if arena_bg.has_method("set_gameplay_active"):
 		arena_bg.set_gameplay_active(true)
+	if arena_bg.has_method("set_score"):
+		arena_bg.set_score(0)
 	SynthEngine.reset_run()
 	ui.update_hud(score, combo, combo_multiplier)
 	ui.show_touch_hints(true)
@@ -450,10 +452,10 @@ func spawn_projectile(travel_beats: float = 3.0, _difficulty: float = 0.0):
 		elif _steps_since_last_spawn < 8 and randf() < 0.70:
 			random_color = _last_spawn_color
 
-	# 6% chance to spawn a golden powerup once score >= 60
-	if score >= 60 and randf() < 0.06:
+	# 4.5% chance to spawn a golden powerup once score >= 60 (Core Heal is rarer than Slow-Mo / Color Sync)
+	if score >= 60 and randf() < 0.045:
 		pdata.is_powerup = true
-		var powerups: Array[String] = ["shield", "slow_motion", "color_change"]
+		var powerups: Array[String] = ["slow_motion", "color_change", "slow_motion", "color_change", "shield"]
 		pdata.powerup_type = powerups[randi() % powerups.size()]
 		projectile.set_color(Color.GOLD)
 	else:
@@ -590,6 +592,8 @@ func _on_projectile_matched(face, is_focus: bool):
 	var base_pts: int = 20 if is_focus else 10
 	var gained: int = base_pts * combo_multiplier
 	score += gained
+	if arena_bg.has_method("set_score"):
+		arena_bg.set_score(score)
 	_camera_trauma = min(1.0, _camera_trauma + (0.28 if is_focus else 0.12))
 
 	if combo_multiplier > old_mult and not _tutorial_active:
@@ -654,8 +658,11 @@ func _on_powerup_collected(powerup_type: String, hit_pos: Vector2):
 			if is_instance_valid(p) and p.projectile_data and not p.projectile_data.is_powerup:
 				p.set_color(outer_c)
 	elif powerup_type == "shield":
-		ui.show_popup_message("SHIELD RESTORED!", Color.CYAN)
-		hexagon.heal_all_faces()
+		var healed: int = hexagon.heal_inner_rings()
+		if healed > 0:
+			ui.show_popup_message("CORE HEAL!", Color.CYAN)
+		else:
+			ui.show_popup_message("OUTER RING EXPOSED!", Color(1.0, 0.55, 0.35))
 
 func _on_game_over():
 	if not game_active:

@@ -345,6 +345,24 @@ func heal_all_faces():
 		face.update_visuals()
 		face.flash(Color.CYAN, 0.25)
 
+## Core Heal: fully restores all surviving faces strictly below the outermost surviving ring
+## (never heals the outermost surviving ring). Returns the number of inner faces healed.
+func heal_inner_rings() -> int:
+	var outer_idx: int = get_outermost_surviving_ring_index()
+	if outer_idx <= 0:
+		return 0
+	var healed_count: int = 0
+	for ring_idx in range(outer_idx):
+		if ring_idx >= ring_nodes.size():
+			continue
+		for face in ring_nodes[ring_idx].get_children():
+			if is_instance_valid(face) and not face.is_queued_for_deletion():
+				face.face_health = face.max_health
+				face.update_visuals()
+				face.flash(Color.CYAN, 0.25)
+				healed_count += 1
+	return healed_count
+
 func pulse_recoil(dir: Vector2, strength: float = 6.0):
 	_recoil_offset += dir.normalized() * strength
 

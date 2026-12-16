@@ -76,17 +76,22 @@ func set_face_points_polygon(polygon_points: Array):
 		if _shader_mat:
 			_shader_mat.set_shader_parameter("facet_aspect", facet_aspect)
 
-	# Place FocusMarker chevron along the outer edge (p2 -> p3)
+	# Place bold outward-pointing double Focus chevron crown along the outer edge (p2 -> p3)
 	if has_node("FocusMarker") and polygon_points.size() >= 4:
 		var p_in_mid: Vector2 = (polygon_points[0] + polygon_points[3]) * 0.5
 		var p2: Vector2 = polygon_points[1]
 		var p3: Vector2 = polygon_points[2]
 		var outer_mid: Vector2 = (p2 + p3) * 0.5
-		var inward_dir: Vector2 = (p_in_mid - outer_mid).normalized()
-		var left_pt: Vector2 = outer_mid.lerp(p2, 0.45) + inward_dir * 3.0
-		var right_pt: Vector2 = outer_mid.lerp(p3, 0.45) + inward_dir * 3.0
-		var tip_pt: Vector2 = outer_mid - inward_dir * 4.5
+		var outward_dir: Vector2 = (outer_mid - p_in_mid).normalized()
+		var left_pt: Vector2 = outer_mid.lerp(p2, 0.62) + outward_dir * 2.0
+		var right_pt: Vector2 = outer_mid.lerp(p3, 0.62) + outward_dir * 2.0
+		var tip_pt: Vector2 = outer_mid + outward_dir * 16.0
 		$FocusMarker.points = PackedVector2Array([left_pt, tip_pt, right_pt])
+		if has_node("FocusMarkerInner"):
+			var in_left: Vector2 = outer_mid.lerp(p2, 0.42) - outward_dir * 2.5
+			var in_right: Vector2 = outer_mid.lerp(p3, 0.42) - outward_dir * 2.5
+			var in_tip: Vector2 = outer_mid + outward_dir * 8.0
+			$FocusMarkerInner.points = PackedVector2Array([in_left, in_tip, in_right])
 
 func set_color(new_color: Color, new_color_index: int = -1):
 	face_color = new_color
@@ -94,19 +99,14 @@ func set_color(new_color: Color, new_color_index: int = -1):
 		color_index = new_color_index
 	update_visuals()
 
-func _process(_delta: float):
-	if is_focus and has_node("FocusBadge"):
-		$FocusBadge.rotation = -global_rotation
-
 func set_focus(enabled: bool):
 	is_focus = enabled
 	if _shader_mat:
 		_shader_mat.set_shader_parameter("is_focus", 1.0 if enabled else 0.0)
 	if has_node("FocusMarker"):
 		$FocusMarker.visible = enabled
-	if has_node("FocusBadge"):
-		$FocusBadge.visible = enabled
-		$FocusBadge.rotation = -global_rotation
+	if has_node("FocusMarkerInner"):
+		$FocusMarkerInner.visible = enabled
 
 func set_ring_emphasis(emp: float):
 	if _shader_mat:
@@ -115,6 +115,8 @@ func set_ring_emphasis(emp: float):
 func set_beat_pulse(pulse: float):
 	if _shader_mat:
 		_shader_mat.set_shader_parameter("beat_pulse", pulse)
+	if is_focus and has_node("FocusMarker"):
+		$FocusMarker.width = 5.5 + pulse * 2.0
 
 func _default_impact_uv() -> Vector2:
 	return Vector2(0.32 + fposmod(crack_seed * 0.29, 0.36), 0.72)

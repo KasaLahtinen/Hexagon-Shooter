@@ -627,6 +627,38 @@ func _run_tests():
 	_assert(not main.ui.is_feedback_visible() and main.ui.is_about_visible(), "Android Back closes FeedbackModal before AboutModal")
 	main.ui.set_about_visible(false)
 
+	# Score-driven energized arena border tiers, surge, and reset
+	var bg = main.arena_bg
+	_assert(bg.compute_score_tier(0) == 0 and bg.compute_score_tier(499) == 0, "Arena border tier 0 below 500 score")
+	_assert(bg.compute_score_tier(500) == 1 and bg.compute_score_tier(1500) == 2, "Arena border tiers 1 and 2 at 500 / 1500")
+	_assert(bg.compute_score_tier(3500) == 3 and bg.compute_score_tier(7500) == 4, "Arena border tiers 3 and 4 at 3500 / 7500")
+	bg.set_gameplay_active(true)
+	bg.set_score(0)
+	_assert(bg.get_score_tier() == 0 and bg.get_border_surge() == 0.0, "Arena border starts dormant at score 0")
+	bg.set_score(500)
+	_assert(bg.get_score_tier() == 1 and bg.get_border_surge() >= 0.99, "Crossing 500 triggers Tier 1 and border surge")
+	bg.set_score(7500)
+	_assert(bg.get_score_tier() == 4 and bg.get_border_surge() >= 0.99, "Crossing 7500 activates Tier 4 Overdrive border")
+	main._begin_run(false)
+	_assert(bg.get_score_tier() == 0 and bg.get_border_surge() == 0.0, "_begin_run() resets arena score border cleanly")
+
+	# Core Heal powerup restores only inner rings strictly below the outermost surviving ring
+	for rn in hex.ring_nodes:
+		for c in rn.get_children():
+			c.free()
+	hex._build_rings()
+	main._begin_run(false)
+	var r0_face = hex.ring_nodes[0].get_child(0)
+	var r1_face = hex.ring_nodes[1].get_child(0)
+	var r2_face = hex.ring_nodes[2].get_child(0)
+	r0_face.face_health = 1
+	r1_face.face_health = 1
+	r2_face.face_health = 1
+	var inner_healed: int = hex.heal_inner_rings()
+	_assert(inner_healed == 12, "Core Heal restores all 12 inner-ring faces (Ring0 + Ring1) while Ring2 survives")
+	_assert(r0_face.face_health == r0_face.max_health and r1_face.face_health == r1_face.max_health, "Core Heal restores Ring0 and Ring1 to full health")
+	_assert(r2_face.face_health == 1, "Core Heal never restores the outermost surviving ring (Ring2)")
+
 	# Config & MIT server/ packaging checks
 	var scons_text: String = FileAccess.get_file_as_string("res://scripts/dev/godot_android_minimal.scons")
 	_assert(scons_text.contains("module_mbedtls_enabled=yes"), "godot_android_minimal.scons enables module_mbedtls_enabled=yes for HTTPS")
