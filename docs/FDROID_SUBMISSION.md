@@ -157,7 +157,6 @@ Builds:
         module_freetype_enabled=yes module_text_server_fb_enabled=yes module_webp_enabled=yes
         module_mbedtls_enabled=yes
       - cd platform/android/java
-      - sed -i 's/gradle-8.14.5-bin.zip/gradle-8.14.3-bin.zip/' gradle/wrapper/gradle-wrapper.properties
       - gradlew-fdroid generateGodotTemplates
       - popd
       - mkdir -p ~/.config/godot build/android
@@ -203,7 +202,6 @@ Builds:
         module_freetype_enabled=yes module_text_server_fb_enabled=yes module_webp_enabled=yes
         module_mbedtls_enabled=yes
       - cd platform/android/java
-      - sed -i 's/gradle-8.14.5-bin.zip/gradle-8.14.3-bin.zip/' gradle/wrapper/gradle-wrapper.properties
       - gradlew-fdroid generateGodotTemplates
       - popd
       - mkdir -p ~/.config/godot build/android
