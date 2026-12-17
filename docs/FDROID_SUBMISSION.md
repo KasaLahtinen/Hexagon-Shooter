@@ -214,7 +214,7 @@ Builds:
         "Android Release arm64-v8a" build/android/hexagon-shooter-arm64-v8a.apk
     ndk: 29.0.14206865
 
-AutoUpdateMode: Version v%v
+AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
 VercodeOperation:
   - '%c - 1'
