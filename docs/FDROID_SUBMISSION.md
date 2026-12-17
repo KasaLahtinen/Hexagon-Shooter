@@ -124,27 +124,27 @@ Repo: https://github.com/KasaLahtinen/Hexagon-Shooter.git
 Builds:
   - versionName: 0.1.9
     versionCode: 1091
-    commit: 97155053fb98cd2217d39faed45b066d9405f4f6
+    commit: v0.1.9
     timeout: 14400
     sudo:
       - apt-get update
       - apt-get install -y pkg-config clang lld scons python3-zstandard
-      - sdkmanager "platforms;android-36" "build-tools;36.1.0" "cmdline-tools;latest"
-        "ndk;29.0.14206865"
-    output: build/android/hexagon-shooter-0.1.9-armeabi-v7a.apk
+    output: build/android/hexagon-shooter-armeabi-v7a.apk
     srclibs:
       - Godot@4.8-stable
-    prebuild: sed -i 
-      '/^\[preset\.2\.options\]/,/^\[preset\.3\]/{s/^package\/signed=true/package\/signed=false/;
-      s/^version\/name=.*/version\/name="0.1.9"/; s/^version\/code=.*/version\/code=1091/;
-      s|^custom_template/release=.*|custom_template/release="'"$$Godot$$"'/bin/android_release.apk"|}'
-      export_presets.cfg
+    prebuild:
+      - sdkmanager "platforms;android-36" "build-tools;36.1.0" "cmdline-tools;latest"
+      - sed -i 
+        '/^\[preset\.2\.options\]/,/^\[preset\.3\]/{s/^package\/signed=true/package\/signed=false/;
+        s/^version\/name=.*/version\/name="$$VERSION$$"/; s/^version\/code=.*/version\/code=$$VERCODE$$/;
+        s|^custom_template/release=.*|custom_template/release="'"$$Godot$$"'/bin/android_release.apk"|}'
+        export_presets.cfg
     build:
       - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
       - export PATH="$JAVA_HOME/bin:$PATH"
       - export ANDROID_HOME=$$SDK$$
       - export ANDROID_SDK_ROOT=$$SDK$$
-      - export ANDROID_NDK_ROOT=$$SDK$$/ndk/29.0.14206865
+      - export ANDROID_NDK_ROOT=$$NDK$$
       - pushd $$Godot$$
       - scons -j$(nproc) platform=linuxbsd target=editor use_llvm=yes linker=lld x11=no
         wayland=no alsa=no pulseaudio=no dbus=no speechd=no udev=no fontconfig=no
@@ -165,31 +165,32 @@ Builds:
         = "%s"\n' "$$SDK$$" > ~/.config/godot/editor_settings-4.8.tres
       - $$Godot$$/bin/godot.linuxbsd.editor.x86_64.llvm --headless --import
       - $$Godot$$/bin/godot.linuxbsd.editor.x86_64.llvm --headless --export-release
-        "Android Release armeabi-v7a" build/android/hexagon-shooter-0.1.9-armeabi-v7a.apk
+        "Android Release armeabi-v7a" build/android/hexagon-shooter-armeabi-v7a.apk
+    ndk: 29.0.14206865
 
   - versionName: 0.1.9
     versionCode: 1092
-    commit: 97155053fb98cd2217d39faed45b066d9405f4f6
+    commit: v0.1.9
     timeout: 14400
     sudo:
       - apt-get update
       - apt-get install -y pkg-config clang lld scons python3-zstandard
-      - sdkmanager "platforms;android-36" "build-tools;36.1.0" "cmdline-tools;latest"
-        "ndk;29.0.14206865"
-    output: build/android/hexagon-shooter-0.1.9-arm64-v8a.apk
+    output: build/android/hexagon-shooter-arm64-v8a.apk
     srclibs:
       - Godot@4.8-stable
-    prebuild: sed -i 
-      '/^\[preset\.1\.options\]/,/^\[preset\.2\]/{s/^package\/signed=true/package\/signed=false/;
-      s/^version\/name=.*/version\/name="0.1.9"/; s/^version\/code=.*/version\/code=1092/;
-      s|^custom_template/release=.*|custom_template/release="'"$$Godot$$"'/bin/android_release.apk"|}'
-      export_presets.cfg
+    prebuild:
+      - sdkmanager "platforms;android-36" "build-tools;36.1.0" "cmdline-tools;latest"
+      - sed -i 
+        '/^\[preset\.1\.options\]/,/^\[preset\.2\]/{s/^package\/signed=true/package\/signed=false/;
+        s/^version\/name=.*/version\/name="$$VERSION$$"/; s/^version\/code=.*/version\/code=$$VERCODE$$/;
+        s|^custom_template/release=.*|custom_template/release="'"$$Godot$$"'/bin/android_release.apk"|}'
+        export_presets.cfg
     build:
       - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
       - export PATH="$JAVA_HOME/bin:$PATH"
       - export ANDROID_HOME=$$SDK$$
       - export ANDROID_SDK_ROOT=$$SDK$$
-      - export ANDROID_NDK_ROOT=$$SDK$$/ndk/29.0.14206865
+      - export ANDROID_NDK_ROOT=$$NDK$$
       - pushd $$Godot$$
       - scons -j$(nproc) platform=linuxbsd target=editor use_llvm=yes linker=lld x11=no
         wayland=no alsa=no pulseaudio=no dbus=no speechd=no udev=no fontconfig=no
@@ -210,17 +211,23 @@ Builds:
         = "%s"\n' "$$SDK$$" > ~/.config/godot/editor_settings-4.8.tres
       - $$Godot$$/bin/godot.linuxbsd.editor.x86_64.llvm --headless --import
       - $$Godot$$/bin/godot.linuxbsd.editor.x86_64.llvm --headless --export-release
-        "Android Release arm64-v8a" build/android/hexagon-shooter-0.1.9-arm64-v8a.apk
+        "Android Release arm64-v8a" build/android/hexagon-shooter-arm64-v8a.apk
+    ndk: 29.0.14206865
 
-AutoUpdateMode: None
-UpdateCheckMode: None
+AutoUpdateMode: Version v%v
+UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
+VercodeOperation:
+  - '%c - 1'
+  - '%c'
+UpdateCheckData: 
+  export_presets.cfg|architectures/arm64-v8a=true\s+architectures/x86=false\s+architectures/x86_64=false\s+version/code=(\d+)|project.godot|config/version="([^"]+)"
 CurrentVersion: 0.1.9
 CurrentVersionCode: 1092
 ```
 
 ### Local Build Verification (`registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie`)
 - `fdroid rewritemeta eu.nekrodomos.hexagonshooter` & `fdroid lint eu.nekrodomos.hexagonshooter`: **0 errors**
-- **`v0.1.9` (`9715505`) — Stripped Minimal Profile (`52m41s` total for both ABIs on 8 cores):**
+- **`v0.1.9` (`4cceebc`) — Stripped Minimal Profile (`52m41s` total for both ABIs on 8 cores):**
   - **`1091` (`armeabi-v7a`):** Succeeded, `15,735,433` bytes (`15.01 MiB`), `SHA-256: d11cd95bad85523138ccb59197ac0353ca9e37022185d610824a5c4f064238fe`, `aapt2` **`android.permission.INTERNET` only**, `fdroid scanner` **0 problems**.
   - **`1092` (`arm64-v8a`):** Succeeded, `14,638,217` bytes (`13.96 MiB`), `SHA-256: e3cb1796407831d37b19f9f0a5ea066a4e903a8736b46187efea9f42d936ba04`, `aapt2` **`android.permission.INTERNET` only**, `fdroid scanner` **0 problems**.
 - *(Historical baseline `v0.1.2` unstripped: `1021` `27.18 MiB` in `30m4s`, `1022` `25.65 MiB` in `34m3s`.)*
