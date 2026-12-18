@@ -124,8 +124,7 @@ Repo: https://github.com/KasaLahtinen/Hexagon-Shooter.git
 Builds:
   - versionName: 0.1.9
     versionCode: 1091
-    commit: v0.1.9
-    timeout: 14400
+    commit: 4cceebcd3ffca1742c55538fe52e5d07505544fd
     sudo:
       - apt-get update
       - apt-get install -y pkg-config clang lld scons python3-zstandard
@@ -169,8 +168,7 @@ Builds:
 
   - versionName: 0.1.9
     versionCode: 1092
-    commit: v0.1.9
-    timeout: 14400
+    commit: 4cceebcd3ffca1742c55538fe52e5d07505544fd
     sudo:
       - apt-get update
       - apt-get install -y pkg-config clang lld scons python3-zstandard
