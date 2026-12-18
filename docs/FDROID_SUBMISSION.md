@@ -102,7 +102,7 @@ Licensing & Privacy:
 
 Official F-Droid requires building **both Godot `4.8-stable` headless editor and Android export templates from source** inside the F-Droid build VM (`scons` + `gradlew generateGodotTemplates`). Note that Official F-Droid signs APKs with F-Droid's own key (different signature from GitHub Releases / `fdroid.nekrodomos.eu`).
 
-Verified canonical `metadata/eu.nekrodomos.hexagonshooter.yml` (formatted with `fdroid rewritemeta`, supporting both `armeabi-v7a` and `arm64-v8a`) for a Merge Request to `https://gitlab.com/fdroid/fdroiddata`:
+Verified canonical `metadata/eu.nekrodomos.hexagonshooter.yml` (formatted with `fdroid rewritemeta`, single `arm64-v8a` build so CI completes well within the 1-hour runner timeout; `armeabi-v7a` remains available via GitHub Releases & `fdroid.nekrodomos.eu`) for a Merge Request to `https://gitlab.com/fdroid/fdroiddata`:
 
 ```yaml
 Categories:
@@ -122,50 +122,6 @@ RepoType: git
 Repo: https://github.com/KasaLahtinen/Hexagon-Shooter.git
 
 Builds:
-  - versionName: 0.1.9
-    versionCode: 1091
-    commit: 4cceebcd3ffca1742c55538fe52e5d07505544fd
-    sudo:
-      - apt-get update
-      - apt-get install -y pkg-config clang lld scons python3-zstandard
-    output: build/android/hexagon-shooter-armeabi-v7a.apk
-    srclibs:
-      - Godot@4.8-stable
-    prebuild:
-      - sdkmanager "platforms;android-36" "build-tools;36.1.0" "cmdline-tools;latest"
-      - sed -i 
-        '/^\[preset\.2\.options\]/,/^\[preset\.3\]/{s/^package\/signed=true/package\/signed=false/;
-        s/^version\/name=.*/version\/name="$$VERSION$$"/; s/^version\/code=.*/version\/code=$$VERCODE$$/;
-        s|^custom_template/release=.*|custom_template/release="'"$$Godot$$"'/bin/android_release.apk"|}'
-        export_presets.cfg
-    build:
-      - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
-      - export PATH="$JAVA_HOME/bin:$PATH"
-      - export ANDROID_HOME=$$SDK$$
-      - export ANDROID_SDK_ROOT=$$SDK$$
-      - export ANDROID_NDK_ROOT=$$NDK$$
-      - pushd $$Godot$$
-      - scons -j$(nproc) platform=linuxbsd target=editor use_llvm=yes linker=lld x11=no
-        wayland=no alsa=no pulseaudio=no dbus=no speechd=no udev=no fontconfig=no
-        accesskit=no tests=no debug_symbols=no
-      - scons -j$(nproc) platform=android target=template_release arch=arm32 optimize=size
-        lto=thin debug_symbols=no deprecated=no rendering_device=no vulkan=no forward_plus_renderer=no
-        forward_mobile_renderer=no use_volk=no opengl3=yes angle=no swappy=no accesskit=no
-        brotli=no disable_physics_3d=yes disable_navigation_2d=yes disable_navigation_3d=yes
-        disable_xr=yes modules_enabled_by_default=no module_gdscript_enabled=yes module_godot_physics_2d_enabled=yes
-        module_freetype_enabled=yes module_text_server_fb_enabled=yes module_webp_enabled=yes
-        module_mbedtls_enabled=yes
-      - cd platform/android/java
-      - gradlew-fdroid generateGodotTemplates
-      - popd
-      - mkdir -p ~/.config/godot build/android
-      - printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path
-        = "%s"\n' "$$SDK$$" > ~/.config/godot/editor_settings-4.8.tres
-      - $$Godot$$/bin/godot.linuxbsd.editor.x86_64.llvm --headless --import
-      - $$Godot$$/bin/godot.linuxbsd.editor.x86_64.llvm --headless --export-release
-        "Android Release armeabi-v7a" build/android/hexagon-shooter-armeabi-v7a.apk
-    ndk: 29.0.14206865
-
   - versionName: 0.1.9
     versionCode: 1092
     commit: 4cceebcd3ffca1742c55538fe52e5d07505544fd
@@ -212,9 +168,6 @@ Builds:
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
-VercodeOperation:
-  - '%c - 1'
-  - '%c'
 UpdateCheckData: 
   export_presets.cfg|architectures/arm64-v8a=true\s+architectures/x86=false\s+architectures/x86_64=false\s+version/code=(\d+)|project.godot|config/version="([^"]+)"
 CurrentVersion: 0.1.9
