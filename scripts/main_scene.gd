@@ -51,6 +51,7 @@ var _particle_cursor: int = 0
 var _last_pill_tier: String = ""
 var _last_pill_bpm: int = -1
 var _last_rhythm_tier: int = 0
+var _web_message_callback = null
 
 var _run_matches: int = 0
 var _run_focus_matches: int = 0
@@ -104,6 +105,12 @@ func _ready():
 		ScoreClient.get_global_best(),
 		ScoreClient.get_global_rank()
 	)
+
+	if OS.has_feature("web"):
+		var js_window = JavaScriptBridge.get_interface("window")
+		if js_window != null:
+			_web_message_callback = JavaScriptBridge.create_callback(_on_web_window_message)
+			js_window.addEventListener("message", _web_message_callback)
 
 func _init_particle_pool():
 	var soft_circle := GradientTexture2D.new()
@@ -751,6 +758,22 @@ func _notification(what: int) -> void:
 			SynthEngine.set_audio_suspended(false)
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			handle_back_request()
+
+func _on_web_window_message(args: Array) -> void:
+	if args.is_empty():
+		return
+	var ev = args[0]
+	if ev == null:
+		return
+	if str(ev.origin) != "https://human.nekrodomos.eu":
+		return
+	if ev.data == null:
+		return
+	if str(ev.data.type) == "nekrodomos:pause":
+		SynthEngine.set_audio_suspended(true)
+		if game_active and not get_tree().paused:
+			ui.set_pause_menu_visible(true)
+			_on_pause_toggled(true)
 
 ## Handles Android Back / Escape navigation across active gameplay, pause, game-over, and main menu.
 func handle_back_request() -> void:
